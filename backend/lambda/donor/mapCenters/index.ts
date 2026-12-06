@@ -1,7 +1,7 @@
 import { query } from "../../shared/db";
 import { ok } from "../../shared/response";
 
-export const handler = async (event: any) => {
+export const handler = async () => {
   const centerRows = await query(
     "SELECT name, latitude, longitude FROM donation_centers",
   );
