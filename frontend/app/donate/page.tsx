@@ -6,7 +6,7 @@
 // metadata in "use client" files.)
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { apiGet } from "@/lib/api";
+import { apiGet, apiPost } from "@/lib/api";
 import type { CenterMap } from "./DonorMap";
 
 const DonorMap = dynamic(() => import("./DonorMap"), {
@@ -78,6 +78,9 @@ export default function Donate() {
   const [loading, setLoading] = useState(true);
   // The center the donor pressed "Donate Here" on.
   const [chosen, setChosen] = useState<Center | null>(null);
+  //Stores the info given from the box Lambda function
+  const [boxID, setBoxID] = useState<string | null>(null);
+  const [preparingBox, setPreparingBox] = useState(false);
 
   // How many pages there are, e.g. 7 centers at 3 per page = 3 pages.
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -129,6 +132,25 @@ export default function Donate() {
       })
       .catch((e: Error) => setError(e.message));
   }, []);
+
+  //Does the creation of box API stuff
+  async function prepareBox(center: Center) {
+    try{
+      const response = await apiPost<{ boxID: string }>(
+      "donor/prepareBox",
+      { donationCenterName: center.center_name }
+      );
+
+      setBoxID(response.boxID);
+      setChosen(center);
+    }
+    catch (err) {
+        setError((err as Error).message);
+    }
+    finally {
+        setPreparingBox(false);
+    }
+  }
 
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-NAVY p-10 font-sf text-black">
@@ -229,7 +251,8 @@ export default function Donate() {
                     </a>
                     <button
                       type="button"
-                      onClick={() => setChosen(center)}
+                      onClick={() => prepareBox(center)}
+                      disabled={preparingBox || boxID !== null}
                       className={`${pillButton} w-[216px]`}
                     >
                       Donate Here
