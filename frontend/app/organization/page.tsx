@@ -21,6 +21,13 @@ type Center = {
 type Category = {
   name: string;
   itemCount: number; // how many category items (e.g. Clothing: Shoes, Jacket = 2)
+  items: CategoryItem[];
+};
+// One category item, e.g. Shoes, allowed to be priced from $10 to $30.
+type CategoryItem = {
+  name: string;
+  lowPrice: number;
+  highPrice: number;
 };
 type OrgDashboard = {
   centers: Center[];
@@ -74,6 +81,17 @@ export default function Organization() {
   const [newCategory, setNewCategory] = useState("");
   const [categoryMessage, setCategoryMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Names of the categories whose items are showing (opened with the chevron).
+  // Any number can be open at once.
+  const [openCategories, setOpenCategories] = useState<string[]>([]);
+
+  // Open a category if it's closed, close it if it's open.
+  function toggleCategory(name: string) {
+    setOpenCategories((open) =>
+      open.includes(name) ? open.filter((n) => n !== name) : [...open, name]
+    );
+  }
 
   // Fetch the dashboard once when the page first loads. The empty [] at the
   // end means "run once", not on every re-render.
@@ -149,33 +167,68 @@ export default function Organization() {
               {data.categories.length === 0 && (
                 <li className="px-[5px] text-xl italic">No categories yet</li>
               )}
-              {data.categories.map((category) => (
-                <li key={category.name} className="relative h-[78px] shrink-0 px-4 py-4 bg-NAVY text-white">
-                  <p className="text-2xl font-semibold">{category.name}</p>
-                  {/* BUTTON (chevron + count): open this category's items.
-                      Backend: categories / category items are their own use case
-                      (not built yet). */}
-                  <p className="absolute left-[162px] bottom-[10px] flex items-center text-xl font-semibold">
-                    <Image src="/organization/chevron-right.svg" alt="" width={22} height={22} unoptimized />
-                    {category.itemCount} {category.itemCount === 1 ? "Item" : "Items"}
-                  </p>
-                  {/* BUTTON (pencil): edit this category's items.
-                      Backend: category items are their own use case (not built yet). */}
-                  <button type="button" aria-label={`Edit ${category.name}`} className="absolute right-3 top-4">
-                    <Image src="/organization/pencil-25.svg" alt="" width={25} height={25} unoptimized />
-                  </button>
-                  {/* BUTTON (Remove): Remove Category use case.
-                      Not in the Figma frame, added so the use case can be done. */}
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleRemoveCategory(category.name)}
-                    className="absolute right-3 bottom-2 text-sm text-SECONDARY hover:text-white hover:underline disabled:opacity-50"
-                  >
-                    Remove
-                  </button>
-                </li>
-              ))}
+              {data.categories.map((category) => {
+                const isOpen = openCategories.includes(category.name);
+                return (
+                  <li key={category.name} className="shrink-0 bg-NAVY text-white">
+                    {/* Top part of the card: same 78px tall layout as the design. */}
+                    <div className="relative h-[78px] px-4 py-4">
+                      <p className="text-2xl font-semibold">{category.name}</p>
+                      {/* BUTTON (chevron + count): show / hide this category's items.
+                          The chevron points right when closed and down when open. */}
+                      <button
+                        type="button"
+                        onClick={() => toggleCategory(category.name)}
+                        aria-expanded={isOpen}
+                        className="absolute left-[162px] bottom-[10px] flex items-center text-xl font-semibold hover:text-SECONDARY"
+                      >
+                        <Image
+                          src="/organization/chevron-right.svg"
+                          alt=""
+                          width={22}
+                          height={22}
+                          unoptimized
+                          className={`transition-transform ${isOpen ? "rotate-90" : ""}`}
+                        />
+                        {category.itemCount} {category.itemCount === 1 ? "Item" : "Items"}
+                      </button>
+                      {/* BUTTON (pencil): edit this category's items.
+                          Backend: category items are their own use case (not built yet). */}
+                      <button type="button" aria-label={`Edit ${category.name}`} className="absolute right-3 top-4">
+                        <Image src="/organization/pencil-25.svg" alt="" width={25} height={25} unoptimized />
+                      </button>
+                      {/* BUTTON (Remove): Remove Category use case.
+                          Not in the Figma frame, added so the use case can be done. */}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleRemoveCategory(category.name)}
+                        className="absolute right-3 bottom-2 text-sm text-SECONDARY hover:text-white hover:underline disabled:opacity-50"
+                      >
+                        Remove
+                      </button>
+                    </div>
+
+                    {/* The category's items, shown when the chevron is open:
+                        each item's name and its allowed price range. */}
+                    {isOpen && (
+                      <ul className="px-4 pb-4 flex flex-col gap-2 border-t border-SECONDARY/30 pt-3">
+                        {category.items.length === 0 && (
+                          <li className="text-lg italic text-SECONDARY">No items in this category yet</li>
+                        )}
+                        {category.items.map((item) => (
+                          <li key={item.name} className="flex items-center justify-between gap-4 text-lg">
+                            <span className="truncate">{item.name}</span>
+                            <span className="whitespace-nowrap text-SECONDARY">
+                              {money(item.lowPrice)} – {money(item.highPrice)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
 
             {/* Add Category use case. Not in the Figma frame, added so the use
