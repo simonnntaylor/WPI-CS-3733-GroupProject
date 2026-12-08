@@ -1,19 +1,19 @@
 // POST /organization/addCategory
-// Login required (any logged-in user, group is NOT checked for now).
+// Login required (Organization group).
 // Request:  { "name": "Appliances" }
 // Response: 200 { "name": "Appliances", "message": "Category successfully added" }
 //           400 { "error": "Category name can't be an empty string" }
 //           400 { "error": "Category already exists" }
+//           403 { "error": "Only organizations can add categories" }
 
 import { query } from '../../shared/db';
-import { getUsername } from '../../shared/auth';
+import { requireGroup } from '../../shared/auth';
 import { ok, fail } from '../../shared/response';
 
 export const handler = async (event: any) => {
-  // 1. Make sure someone is logged in.
-  const username = getUsername(event);
-  if (!username) {
-    return fail('Not logged in', 401);
+  const organization = requireGroup(event, 'Organization');
+  if (!organization) {
+    return fail('Only organizations can add categories', 403);
   }
 
   // 2. Read the category name from the request body.
@@ -29,23 +29,7 @@ export const handler = async (event: any) => {
     return fail("Category name can't be an empty string");
   }
 
-  // 3. Work out which organization owns the new category.
-  //    TEMPORARY (group check off): if the logged-in user is an organization,
-  //    use them. Otherwise fall back to the site's single organization, so
-  //    any test account can add categories. Once group checks are back on,
-  //    use requireGroup(event, 'Organization') and drop the fallback.
-  const orgRows = await query(
-    `SELECT username FROM organizations
-      ORDER BY (username = $1) DESC, username
-      LIMIT 1`,
-    [username]
-  );
-  if (orgRows.length === 0) {
-    return fail('No organization exists yet', 400);
-  }
-  const organization = orgRows[0].username;
-
-  // 4. Add it. Category names are the primary key, so a duplicate name hits
+  // 3. Add it. Category names are the primary key, so a duplicate name hits
   //    ON CONFLICT and inserts nothing: RETURNING then gives back no rows.
   const inserted = await query(
     `INSERT INTO categories (name, organization_username)
