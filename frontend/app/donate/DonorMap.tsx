@@ -20,8 +20,8 @@ type ValidCenter = {
 };
 
 // Default center (Worcester, MA) used before centers load or if none have coordinates.
-const DEFAULT_CENTER: [number, number] = [42.2626, -71.8023];
-const DEFAULT_ZOOM = 11;
+const DEFAULT_CENTER: [number, number] = [18.302693, -64.824335];
+const DEFAULT_ZOOM = 21;
 
 function FitBounds({ centers }: { centers: ValidCenter[] }) {
   const map = useMap();
