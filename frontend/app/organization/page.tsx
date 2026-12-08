@@ -110,6 +110,22 @@ export default function Organization() {
     setItemMessage(null);
   }
 
+  // Edit Category Item: which item is being edited (null = none, only one at
+  // a time) and what's typed in its price boxes. Messages reuse itemMessage.
+  // Only prices can be edited: item names are permanent (see db/schema.sql).
+  const [editing, setEditing] = useState<{ category: string; name: string } | null>(null);
+  const [editLow, setEditLow] = useState("");
+  const [editHigh, setEditHigh] = useState("");
+
+  // Pencil clicked: turn that item's prices into boxes filled with its
+  // current low and high price.
+  function openEditItem(category: string, item: CategoryItem) {
+    setEditing({ category, name: item.name });
+    setEditLow(String(item.lowPrice));
+    setEditHigh(String(item.highPrice));
+    setItemMessage(null);
+  }
+
   // Fetch the dashboard once when the page first loads. The empty [] at the
   // end means "run once", not on every re-render.
   useEffect(() => {
@@ -159,6 +175,32 @@ export default function Organization() {
       await reload(); // so the new item and the count show up
     } catch (err) {
       // e.g. "Low price cannot exceed high price" or "Category item already exists"
+      setItemMessage({ category, ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Edit Category Item: POST /organization/editCategoryItem
+  //   { category, name, lowPrice, highPrice }
+  async function handleEditCategoryItem(e: React.SyntheticEvent) {
+    e.preventDefault(); // stop the form from reloading the page
+    if (!editing) return;
+    const { category, name } = editing;
+    setBusy(true);
+    try {
+      // Same as Add: turn the price boxes into numbers, empty = null.
+      const res = await apiPost<{ message: string }>("organization/editCategoryItem", {
+        category,
+        name,
+        lowPrice: editLow.trim() === "" ? null : Number(editLow),
+        highPrice: editHigh.trim() === "" ? null : Number(editHigh),
+      });
+      setItemMessage({ category, ok: true, text: res.message });
+      setEditing(null); // back to the normal row
+      await reload(); // so the new prices show up
+    } catch (err) {
+      // e.g. "Low price cannot exceed high price"
       setItemMessage({ category, ok: false, text: (err as Error).message });
     } finally {
       setBusy(false);
@@ -258,14 +300,73 @@ export default function Organization() {
                         {category.items.length === 0 && (
                           <li className="text-lg italic text-SECONDARY">No items in this category yet</li>
                         )}
-                        {category.items.map((item) => (
-                          <li key={item.name} className="flex items-center justify-between gap-4 text-lg">
-                            <span className="truncate">{item.name}</span>
-                            <span className="whitespace-nowrap text-SECONDARY">
-                              {money(item.lowPrice)} – {money(item.highPrice)}
-                            </span>
-                          </li>
-                        ))}
+                        {category.items.map((item) =>
+                          editing?.category === category.name && editing.name === item.name ? (
+                            // Edit Category Item: the prices turn into boxes
+                            // (the name stays as text). Save or ✕ to cancel.
+                            <li key={item.name}>
+                              <form onSubmit={handleEditCategoryItem} className="flex items-center gap-2">
+                                <span className="flex-1 min-w-0 truncate text-lg">{item.name}</span>
+                                <label className="sr-only" htmlFor="edit-item-low">
+                                  Low price
+                                </label>
+                                <input
+                                  id="edit-item-low"
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={editLow}
+                                  onChange={(e) => setEditLow(e.target.value)}
+                                  autoFocus
+                                  className="w-[72px] h-[36px] px-2 rounded-[7px] bg-white text-black text-base"
+                                />
+                                <label className="sr-only" htmlFor="edit-item-high">
+                                  High price
+                                </label>
+                                <input
+                                  id="edit-item-high"
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={editHigh}
+                                  onChange={(e) => setEditHigh(e.target.value)}
+                                  className="w-[72px] h-[36px] px-2 rounded-[7px] bg-white text-black text-base"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={busy}
+                                  className="h-[36px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110 disabled:opacity-50"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditing(null)}
+                                  aria-label="Cancel"
+                                  className="h-[36px] px-1 text-SECONDARY hover:text-white"
+                                >
+                                  ✕
+                                </button>
+                              </form>
+                            </li>
+                          ) : (
+                            <li key={item.name} className="flex items-center gap-4 text-lg">
+                              <span className="flex-1 min-w-0 truncate">{item.name}</span>
+                              <span className="whitespace-nowrap text-SECONDARY">
+                                {money(item.lowPrice)} – {money(item.highPrice)}
+                              </span>
+                              {/* BUTTON (pencil): edit this item's low and high price. */}
+                              <button
+                                type="button"
+                                onClick={() => openEditItem(category.name, item)}
+                                aria-label={`Edit ${item.name}`}
+                                className="shrink-0 hover:opacity-75"
+                              >
+                                <Image src="/organization/pencil-25.svg" alt="" width={20} height={20} unoptimized />
+                              </button>
+                            </li>
+                          )
+                        )}
 
                         {/* Add Category Item use case. Not in the Figma frame:
                             a button that opens a small form (name, low, high). */}
