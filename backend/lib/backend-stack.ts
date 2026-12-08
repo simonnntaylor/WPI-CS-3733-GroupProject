@@ -99,12 +99,10 @@ export class BackendStack extends cdk.Stack {
     //   /donationCenter/...  Donation center users (login required)
     //   /donor/...           anyone (no login)
     // GET for reads (inputs in the URL), POST for changes (inputs in the body).
-    // Add yours here, e.g.:
-    //   this.addEndpoint('GET', 'donationCenter/showDashboard',
-    //                    'lambda/donationCenter/showDashboard/index.ts');
     // ---------------------------------------------------------------------
     this.addEndpoint('GET', 'whoami', 'lambda/whoami/index.ts');
     this.addEndpoint('GET', 'donationCenter/showDashboard', 'lambda/donationCenter/showDashboard/index.ts');
+    this.addEndpoint('POST', 'donationCenter/remove', 'lambda/donationCenter/remove/index.ts');
     this.addEndpoint('GET', 'organization/showDashboard', 'lambda/organization/showDashboard/index.ts');
     this.addEndpoint('POST', 'organization/addCategory', 'lambda/organization/addCategory/index.ts');
     this.addEndpoint('POST', 'organization/removeCategory', 'lambda/organization/removeCategory/index.ts');
