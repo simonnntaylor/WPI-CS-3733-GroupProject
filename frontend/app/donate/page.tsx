@@ -1,17 +1,251 @@
-import Link from "next/link";
-import { Metadata } from "next";
+"use client";
+// Donor dashboard (Figma: Domizon file, frame "Donor DashBoard").
+// No login needed. A donor types a wish list category (e.g. "Toys") and sees
+// every donation center that has that category on its wish list.
+// (The tab title / metadata lives in ./layout.tsx, since Next.js doesn't allow
+// metadata in "use client" files.)
 
-export const metadata: Metadata = {
-  title: "Donate - Donazion",
-  description: "A donation platform for organizations and donation centers.",
+import { useEffect, useState } from "react";
+import Image from "next/image";
+import { apiGet } from "@/lib/api";
+
+// What GET /donor/searchDonationCenterByWishListCategory sends back. Must match
+// the ok({...}) in backend/lambda/donor/searchDonationCenterByWishListCategory/index.ts.
+// latitude/longitude come back as strings (Postgres numeric) or null.
+type Center = {
+  center_name: string;
+  street_address: string;
+  latitude: string | number | null;
+  longitude: string | number | null;
+};
+type SearchResult = {
+  donationCenters: Center[];
+  page: number;
+  pageSize: number;
+  total: number; // how many centers match, across all pages
 };
 
+// How many centers to show per page. 3 fits the list box in the design.
+const PAGE_SIZE = 3;
+
+// What the dropdown shows when no category is picked.
+const NO_CATEGORY_LABEL = "Please select a Wish List Item";
+
+// Font size (px) that makes `text` fit on one line in the dropdown.
+// The box is 227px wide; minus padding and the arrow leaves about 175px.
+// A character is roughly 0.55 × the font size wide, so long names get a
+// smaller font. Capped at 20px (normal size) and at least 10px (readable).
+function fitFontSize(text: string) {
+  const size = 175 / (text.length * 0.45);
+  return Math.max(10, Math.min(20, size));
+}
+
+// Grey rounded button used on each center card.
+const pillButton =
+  "h-[55px] rounded-[15px] bg-[#c4c4c4] text-2xl text-black whitespace-nowrap flex items-center justify-center hover:brightness-95 transition";
+
+// Link that opens the center on Google Maps (by coordinates, or by address
+// if the center has no coordinates yet).
+function mapLink(center: Center) {
+  const where =
+    center.latitude != null && center.longitude != null
+      ? `${center.latitude},${center.longitude}`
+      : center.street_address;
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`;
+}
+
 export default function Donate() {
+  // Every category, for the "Wish List Item" dropdown.
+  const [categories, setCategories] = useState<string[]>([]);
+  // The category picked in the dropdown ("" = all centers).
+  const [category, setCategory] = useState("");
+  // Which page of results we're on (starts at 1).
+  const [page, setPage] = useState(1);
+  // The current page of centers, and how many match across all pages.
+  const [centers, setCenters] = useState<Center[]>([]);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  // The center the donor pressed "Donate Here" on.
+  const [chosen, setChosen] = useState<Center | null>(null);
+
+  // How many pages there are, e.g. 7 centers at 3 per page = 3 pages.
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // Ask the backend for one page of centers, then show it:
+  // GET /donor/searchDonationCenterByWishListCategory?category=...&page=...&pageSize=...
+  function fetchCenters(forCategory: string, forPage: number) {
+    return apiGet<SearchResult>("donor/searchDonationCenterByWishListCategory", {
+      category: forCategory,
+      page: String(forPage),
+      pageSize: String(PAGE_SIZE),
+    })
+      .then((res) => {
+        setCenters(res.donationCenters);
+        setTotal(res.total);
+      })
+      .catch((err: Error) => {
+        setError(err.message);
+        setCenters([]);
+        setTotal(0);
+      })
+      .finally(() => setLoading(false));
+  }
+
+  // Used by the dropdown and the Previous / Next buttons.
+  function loadCenters(newCategory: string, newPage: number) {
+    setCategory(newCategory);
+    setPage(newPage);
+    setLoading(true);
+    setError("");
+    fetchCenters(newCategory, newPage);
+  }
+
+  // When the page first opens: fill the dropdown and show page 1 of all
+  // centers. The state already starts as "all centers, page 1, loading",
+  // so we only need to fetch. The empty [] at the end means "run once".
+  useEffect(() => {
+    apiGet<{ categories: string[] }>("donor/listCategories")
+      .then((res) => setCategories(res.categories))
+      .catch((e: Error) => setError(e.message));
+    fetchCenters("", 1);
+  }, []);
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-col bg-zinc-600 items-center justify-center w-full max-w-2xl max-h-120 flex-1 px-20 text-center rounded-xl">
-      <img src="/donate.png" alt="Donate" className="w-full h-full mb-4" />
-        <Link href="/" className="text-blue-500 hover:underline mt-4">Go back to Home</Link>
+    <div className="min-h-screen w-full flex items-center justify-center bg-NAVY p-10 font-sf text-black">
+      {/* Big light grey card holding everything */}
+      <main className="w-[1359px] min-h-[910px] rounded-[51px] bg-[#e3e3e3] px-[87px] pt-[18px] pb-[55px] flex flex-col">
+        <h1 className="text-center text-4xl">Donor DashBoard</h1>
+
+        <div className="mt-[100px] flex gap-[111px]">
+          {/* Left column: search + map */}
+          <section className="w-[365px] shrink-0 flex flex-col">
+            <h2 className="text-4xl">Find A Donation Center</h2>
+
+            <div className="mt-[22px] flex gap-[20px]">
+              {/* BUTTON (Zip Code): search by zip code. In the Figma design,
+                  but there is no backend for it yet. */}
+              <button type="button" disabled className="h-[55px] w-[118px] rounded-[15px] bg-[#c4c4c4] text-xl">
+                Zip Code
+              </button>
+              {/* Wish List Item: pick a category to filter the list. Picking
+                  one goes back to page 1 of the filtered results. */}
+              <label htmlFor="wish-list-category" className="sr-only">
+                Wish list category
+              </label>
+              <select
+                id="wish-list-category"
+                value={category}
+                onChange={(e) => loadCenters(e.target.value, 1)}
+                // Grey text when nothing is picked, so it's obvious there's no filter.
+                className={`h-[55px] w-[227px] rounded-[15px] bg-[#c4c4c4] px-4 text-center cursor-pointer ${
+                  category ? "text-black" : "text-[#7a7a7a]"
+                }`}
+                style={{ fontSize: fitFontSize(category || NO_CATEGORY_LABEL) }}
+              >
+                {/* text-black on the options so the open list isn't all grey. */}
+                <option value="" className="text-[#7a7a7a]">
+                  {NO_CATEGORY_LABEL}
+                </option>
+                {categories.map((name) => (
+                  <option key={name} value={name} className="text-black">
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* TODO: Add a live map here. For now, just show the picture from the Figma design. The map will be its own use case, so it can be built later without touching this page. */}
+            {/* Map picture from the Figma design (not a live map yet). */}
+            <Image
+              src="/donate/map.png"
+              alt="Map of donation centers"
+              width={365}
+              height={312}
+              unoptimized
+              className="mt-[13px] h-[312px] w-[365px] rounded-[15px] object-cover"
+            />
+          </section>
+
+          {/* Right column: list of matching centers */}
+          <section className="w-[687px] flex flex-col">
+            <h2 className="text-4xl">
+              {category ? `Donation Centers wanting ${category}` : "All Donation Centers"}
+            </h2>
+
+            {/* Fixed height: room for exactly PAGE_SIZE (3) cards, like the design. */}
+            <ul className="mt-[22px] h-[377px] flex flex-col gap-[22px]">
+              {loading && <li className="text-2xl text-[#7a7a7a]">Loading...</li>}
+              {!loading && error && <li className="text-2xl text-red-600">{error}</li>}
+              {!loading && !error && centers.length === 0 && (
+                <li className="text-2xl text-[#7a7a7a]">
+                  {category ? `No donation centers want ${category} right now.` : "No donation centers yet."}
+                </li>
+              )}
+              {!loading &&
+                centers.map((center) => (
+                  <li
+                    key={center.center_name}
+                    className="h-[111px] shrink-0 rounded-[15px] border-2 border-black bg-[#d9d9d9] pl-[15px] pr-[15px] flex items-center gap-[18px]"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <p className="text-[32px] truncate">{center.center_name}</p>
+                      <p className="text-2xl text-[#7a7a7a] truncate">{center.street_address}</p>
+                    </div>
+                    <a href={mapLink(center)} target="_blank" rel="noreferrer" className={`${pillButton} w-[184px]`}>
+                      View On Map
+                    </a>
+                    <button type="button" onClick={() => setChosen(center)} className={`${pillButton} w-[216px]`}>
+                      Donate Here
+                    </button>
+                  </li>
+                ))}
+            </ul>
+
+            {/* Pagination: Previous / Next page. Not in the Figma frame, added
+                so donors can see more than one page of centers. */}
+            <div className="mt-[12px] flex items-center justify-center gap-6 text-xl">
+              <button
+                type="button"
+                disabled={loading || page <= 1}
+                onClick={() => loadCenters(category, page - 1)}
+                className="h-[40px] px-5 rounded-[15px] bg-[#c4c4c4] hover:brightness-95 disabled:opacity-40"
+              >
+                ‹ Previous
+              </button>
+              <span>
+                Page {page} of {totalPages}
+              </span>
+              <button
+                type="button"
+                disabled={loading || page >= totalPages}
+                onClick={() => loadCenters(category, page + 1)}
+                className="h-[40px] px-5 rounded-[15px] bg-[#c4c4c4] hover:brightness-95 disabled:opacity-40"
+              >
+                Next ›
+              </button>
+            </div>
+          </section>
+        </div>
+
+        {/* Your Donation Box */}
+        <section className="mt-auto pt-[29px]">
+          <h2 className="text-4xl">Your Donation Box</h2>
+          <div className="mt-[25px] h-[165px] rounded-[15px] border-[3px] border-black bg-[#d9d9d9] px-[22px] py-[20px]">
+            {/* Building the box (Prepare Box / Add Item to Box) is its own
+                use case and not built yet. For now this shows the chosen center. */}
+            {chosen ? (
+              <p className="text-[32px]">
+                Donating to <span className="font-semibold">{chosen.center_name}</span>
+                <span className="block text-2xl text-[#7a7a7a]">{chosen.street_address}</span>
+              </p>
+            ) : (
+              <p className="text-[32px] text-[#8b8b8b] font-italic">
+                Choose a center from the list or map, then press “Donate here” to start a box.
+              </p>
+            )}
+          </div>
+        </section>
       </main>
     </div>
   );
