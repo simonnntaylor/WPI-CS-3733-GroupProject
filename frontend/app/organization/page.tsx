@@ -93,6 +93,23 @@ export default function Organization() {
     );
   }
 
+  // Add Category Item: which category's form is open (null = none, only one
+  // at a time), what's typed in it, and a success/error message for it.
+  const [addingTo, setAddingTo] = useState<string | null>(null);
+  const [newItemName, setNewItemName] = useState("");
+  const [newItemLow, setNewItemLow] = useState("");
+  const [newItemHigh, setNewItemHigh] = useState("");
+  const [itemMessage, setItemMessage] = useState<{ category: string; ok: boolean; text: string } | null>(null);
+
+  // Show the Add Category Item form under a category, with empty boxes.
+  function openAddItem(category: string) {
+    setAddingTo(category);
+    setNewItemName("");
+    setNewItemLow("");
+    setNewItemHigh("");
+    setItemMessage(null);
+  }
+
   // Fetch the dashboard once when the page first loads. The empty [] at the
   // end means "run once", not on every re-render.
   useEffect(() => {
@@ -118,6 +135,31 @@ export default function Organization() {
     } catch (err) {
       // e.g. "Category already exists" or "Category name can't be an empty string"
       setCategoryMessage({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Add Category Item: POST /organization/addCategoryItem
+  //   { category, name, lowPrice, highPrice }
+  async function handleAddCategoryItem(e: React.SyntheticEvent, category: string) {
+    e.preventDefault(); // stop the form from reloading the page
+    setBusy(true);
+    try {
+      // The boxes hold text, so turn the prices into numbers. An empty box
+      // is sent as null so the backend says "Prices must be numbers".
+      const res = await apiPost<{ message: string }>("organization/addCategoryItem", {
+        category,
+        name: newItemName,
+        lowPrice: newItemLow.trim() === "" ? null : Number(newItemLow),
+        highPrice: newItemHigh.trim() === "" ? null : Number(newItemHigh),
+      });
+      setItemMessage({ category, ok: true, text: res.message });
+      setAddingTo(null); // close the form
+      await reload(); // so the new item and the count show up
+    } catch (err) {
+      // e.g. "Low price cannot exceed high price" or "Category item already exists"
+      setItemMessage({ category, ok: false, text: (err as Error).message });
     } finally {
       setBusy(false);
     }
@@ -224,6 +266,87 @@ export default function Organization() {
                             </span>
                           </li>
                         ))}
+
+                        {/* Add Category Item use case. Not in the Figma frame:
+                            a button that opens a small form (name, low, high). */}
+                        <li className="pt-2">
+                          {addingTo === category.name ? (
+                            <form
+                              onSubmit={(e) => handleAddCategoryItem(e, category.name)}
+                              className="flex gap-2"
+                            >
+                              <label className="sr-only" htmlFor={`item-name-${category.name}`}>
+                                Item name
+                              </label>
+                              <input
+                                id={`item-name-${category.name}`}
+                                value={newItemName}
+                                onChange={(e) => setNewItemName(e.target.value)}
+                                placeholder="Item name"
+                                autoFocus
+                                className="flex-1 min-w-0 h-[36px] px-2 rounded-[7px] bg-white text-black text-base"
+                              />
+                              <label className="sr-only" htmlFor={`item-low-${category.name}`}>
+                                Low price
+                              </label>
+                              <input
+                                id={`item-low-${category.name}`}
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={newItemLow}
+                                onChange={(e) => setNewItemLow(e.target.value)}
+                                placeholder="Low $"
+                                className="w-[72px] h-[36px] px-2 rounded-[7px] bg-white text-black text-base"
+                              />
+                              <label className="sr-only" htmlFor={`item-high-${category.name}`}>
+                                High price
+                              </label>
+                              <input
+                                id={`item-high-${category.name}`}
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={newItemHigh}
+                                onChange={(e) => setNewItemHigh(e.target.value)}
+                                placeholder="High $"
+                                className="w-[72px] h-[36px] px-2 rounded-[7px] bg-white text-black text-base"
+                              />
+                              <button
+                                type="submit"
+                                disabled={busy}
+                                className="h-[36px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110 disabled:opacity-50"
+                              >
+                                Add
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setAddingTo(null)}
+                                aria-label="Cancel"
+                                className="h-[36px] px-1 text-SECONDARY hover:text-white"
+                              >
+                                ✕
+                              </button>
+                            </form>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openAddItem(category.name)}
+                              className="h-[36px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110"
+                            >
+                              + Add Category Item
+                            </button>
+                          )}
+                          {itemMessage?.category === category.name && (
+                            <p
+                              className={`mt-2 text-sm font-semibold ${
+                                itemMessage.ok ? "text-green-300" : "text-red-300"
+                              }`}
+                            >
+                              {itemMessage.text}
+                            </p>
+                          )}
+                        </li>
                       </ul>
                     )}
                   </li>
