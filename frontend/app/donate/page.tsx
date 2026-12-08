@@ -5,8 +5,18 @@
 // (The tab title / metadata lives in ./layout.tsx, since Next.js doesn't allow
 // metadata in "use client" files.)
 import { useEffect, useState } from "react";
-import Image from "next/image";
+import dynamic from "next/dynamic";
 import { apiGet } from "@/lib/api";
+import type { CenterMap } from "./DonorMap";
+
+const DonorMap = dynamic(() => import("./DonorMap"), {
+  ssr: false,
+  loading: () => (
+    <div className="mt-[13px] h-[312px] w-[365px] rounded-[15px] bg-[#c4c4c4] flex items-center justify-center text-xl text-[#7a7a7a]">
+      Loading map...
+    </div>
+  ),
+});
 
 // What GET /donor/searchDonationCenterByWishListCategory sends back. Must match
 // the ok({...}) in backend/lambda/donor/searchDonationCenterByWishListCategory/index.ts.
@@ -14,11 +24,6 @@ import { apiGet } from "@/lib/api";
 type Center = {
   center_name: string;
   street_address: string;
-  latitude: string | number | null;
-  longitude: string | number | null;
-};
-type CenterMap = {
-  name: string;
   latitude: string | number | null;
   longitude: string | number | null;
 };
@@ -173,16 +178,8 @@ export default function Donate() {
               </select>
             </div>
 
-            {/* TODO: Add a live map here. For now, just show the picture from the Figma design. The map will be its own use case, so it can be built later without touching this page. */}
-            {/* Map picture from the Figma design (not a live map yet). */}
-            <Image
-              src="/donate/map.png"
-              alt="Map of donation centers"
-              width={365}
-              height={312}
-              unoptimized
-              className="mt-[13px] h-[312px] w-[365px] rounded-[15px] object-cover"
-            />
+            {/* Live map of all donation centers */}
+            <DonorMap centers={centerMap} />
           </section>
 
           {/* Right column: list of matching centers */}
