@@ -19,7 +19,6 @@
     "typescript": "~5.9.3"
   },
   "dependencies": {
-    "@aws-sdk/client-cognito-identity-provider": "^3.1187.0",
     "@aws-sdk/dsql-signer": "^3.1176.0",
     "aws-cdk-lib": "^2.260.0",
     "constructs": "^10.5.0",

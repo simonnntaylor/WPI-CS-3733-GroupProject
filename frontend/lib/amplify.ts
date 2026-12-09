@@ -2,7 +2,6 @@
 import { Amplify } from "aws-amplify";
 
 //This is how you configure the cognito via the Amplify documentation: https://docs.amplify.aws/react/build-a-backend/auth/use-existing-cognito-resources/
-console.log("Configuring Amplify with Cognito settings...");
 Amplify.configure({
   Auth: {
     Cognito: {
