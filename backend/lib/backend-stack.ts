@@ -111,6 +111,7 @@ export class BackendStack extends cdk.Stack {
     this.addEndpoint('POST', 'organization/removeCategory', 'lambda/organization/removeCategory/index.ts');
     this.addEndpoint('POST', 'organization/addCategoryItem', 'lambda/organization/addCategoryItem/index.ts');
     this.addEndpoint('POST', 'organization/editCategoryItem', 'lambda/organization/editCategoryItem/index.ts');
+    this.addEndpoint('POST', 'organization/removeCategoryItem', 'lambda/organization/removeCategoryItem/index.ts');
     this.addEndpoint('POST','donationCenter/register','lambda/donationCenter/register/index.ts');
     this.addEndpoint('GET', 'donor/listDonationCenters', 'lambda/donor/listDonationCenters/index.ts');
     this.addEndpoint('GET', 'donor/searchDonationCenterByWishListCategory', 'lambda/donor/searchDonationCenterByWishListCategory/index.ts');

@@ -207,6 +207,26 @@ export default function Organization() {
     }
   }
 
+  // Remove Category Item: POST /organization/removeCategoryItem
+  //   { category, name }
+  async function handleRemoveCategoryItem(category: string, name: string) {
+    if (!confirm(`Remove the "${name}" item from "${category}"?`)) return;
+    setBusy(true);
+    try {
+      const res = await apiPost<{ message: string }>("organization/removeCategoryItem", {
+        category,
+        name,
+      });
+      setItemMessage({ category, ok: true, text: res.message });
+      if (editing?.category === category && editing.name === name) setEditing(null);
+    } catch (err) {
+      setItemMessage({ category, ok: false, text: (err as Error).message });
+    } finally {
+      await reload();
+      setBusy(false);
+    }
+  }
+
   // Remove Category: POST /organization/removeCategory { name }
   async function handleRemoveCategory(name: string) {
     if (!confirm(`Remove the "${name}" category and all of its items?`)) return;
@@ -363,6 +383,15 @@ export default function Organization() {
                                 className="shrink-0 hover:opacity-75"
                               >
                                 <Image src="/organization/pencil-25.svg" alt="" width={20} height={20} unoptimized />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleRemoveCategoryItem(category.name, item.name)}
+                                aria-label={`Remove ${item.name}`}
+                                className="shrink-0 text-sm text-SECONDARY hover:text-white hover:underline disabled:opacity-50"
+                              >
+                                Remove
                               </button>
                             </li>
                           )
