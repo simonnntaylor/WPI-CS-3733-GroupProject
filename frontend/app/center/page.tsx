@@ -257,6 +257,7 @@ export default function Center() {
                 ))}
             </ul>
             <div className="h-[92px] p-6 flex items-center justify-between gap-3 bg-TERTIARY">
+              {/* Pagination: Previous / Next page for the center's inventory. */}
               <div className="flex items-center gap-3 text-NAVY text-[17px] font-semibold">
                 <button
                   type="button"
@@ -267,6 +268,8 @@ export default function Center() {
                   ‹ Previous
                 </button>
                 <span className="whitespace-nowrap">Page {page} of {totalPages}</span>
+                  Page {page} of {totalPages}
+                </span>
                 <button
                   type="button"
                   disabled={inventoryLoading || page >= totalPages}
@@ -277,7 +280,17 @@ export default function Center() {
                 </button>
               </div>
               <div className="flex items-center gap-3">
+                {/* BUTTON: "Remove Item" (bottom of the inventory panel)
+                    What it does: removes the selected item from this center's inventory
+                    (for example, after it's been given away).
+                    Backend: NOT IN APIDesign.md YET. There is no inventory-removal endpoint.
+                    TODO: agree on an endpoint with the team, then refresh the list and totals. */}
                 <PanelButton label="Remove Item" />
+                {/* BUTTON: "Add Item" (bottom of the inventory panel)
+                    What it does: adds an item to this center's inventory by hand.
+                    Backend: NOT IN APIDesign.md YET. Right now items only enter inventory
+                    when a donor's box is donated (/completeBoxDonation).
+                    TODO: check with the team whether centers should add items directly. */}
                 <PanelButton label="Add Item" />
               </div>
             </div>

@@ -1,24 +1,23 @@
 // POST /organization/removeCategory
-// Login required (any logged-in user, group is NOT checked for now).
+// Login required (Organization group).
 // Request:  { "name": "Appliances" }
 // Response: 200 { "name": "Appliances", "message": "Category successfully removed" }
 //           400 { "error": "Category not found" }
 //           400 { "error": "Category is in use by inventory or boxes and cannot be removed" }
+//           403 { "error": "Only organizations can remove categories" }
 //
 // Removing a category also removes its category items and any wish list
 // entries for it (ON DELETE CASCADE in db/schema.sql). It is blocked while
 // any inventory or box still uses one of its items (ON DELETE RESTRICT).
 
 import { query } from '../../shared/db';
-import { getUsername } from '../../shared/auth';
+import { requireGroup } from '../../shared/auth';
 import { ok, fail } from '../../shared/response';
 
 export const handler = async (event: any) => {
-  // 1. Make sure someone is logged in.
-  //    TEMPORARY: group check turned off. Later: requireGroup(event, 'Organization').
-  const username = getUsername(event);
-  if (!username) {
-    return fail('Not logged in', 401);
+  const orgUsername = requireGroup(event, 'Organization');
+  if (!orgUsername) {
+    return fail('Only organizations can remove categories', 403);
   }
 
   // 2. Read the category name from the request body.
