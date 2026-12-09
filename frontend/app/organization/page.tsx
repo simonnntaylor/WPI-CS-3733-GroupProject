@@ -164,11 +164,13 @@ export default function Organization() {
     try {
       // The boxes hold text, so turn the prices into numbers. An empty box
       // is sent as null so the backend says "Prices must be numbers".
-      const res = await apiPost<{ message: string }>("organization/addCategoryItem", {
+      const res = await apiPost<{ message: string }>("organization/uploadCategoryItems", {
         category,
-        name: newItemName,
-        lowPrice: newItemLow.trim() === "" ? null : Number(newItemLow),
-        highPrice: newItemHigh.trim() === "" ? null : Number(newItemHigh),
+        items: [{
+          name: newItemName,
+          lowPrice: newItemLow.trim() === "" ? null : Number(newItemLow),
+          highPrice: newItemHigh.trim() === "" ? null : Number(newItemHigh),
+        }],
       });
       setItemMessage({ category, ok: true, text: res.message });
       setAddingTo(null); // close the form

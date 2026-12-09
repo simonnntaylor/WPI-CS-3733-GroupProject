@@ -113,7 +113,7 @@ POST
 ## Upload Category Items - Sam
 
 ```
-/uploadCategoryItems
+/organization/uploadCategoryItems
 POST
 {
    "category": "Furniture",
