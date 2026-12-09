@@ -4,7 +4,9 @@
 // metadata in "use client" files.)
 
 import { useEffect, useState } from "react";
-import { apiGet } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import { signOut } from "aws-amplify/auth";
+import { apiGet, apiPost } from "@/lib/api";
 
 // What GET /donationCenter/showDashboard sends back. Must match the ok({...})
 // in backend/lambda/donationCenter/showDashboard/index.ts.
@@ -65,10 +67,12 @@ function PanelButton({ label }: Readonly<{ label: string }>) {
 }
 
 export default function Center() {
+  const router = useRouter();
   // The dashboard from the backend (null until it arrives), and an error
   // message if the request failed.
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
+  const [isRemoving, setIsRemoving] = useState(false);
   // Paginated inventory from GET /donationCenter/listInventory.
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
   const [page, setPage] = useState(1);
@@ -100,6 +104,27 @@ export default function Center() {
     setInventoryLoading(true);
     setInventoryError("");
     fetchInventory(newPage);
+  }
+
+  async function removeCenter() {
+    if (isRemoving) return;
+    if (!window.confirm("Are you sure you want to remove this donation center from the Organization?")) {
+      return;
+    }
+
+    setIsRemoving(true);
+    try {
+      await apiPost("donationCenter/remove", { confirm: true });
+      try {
+        await signOut();
+      } catch {
+        // The database removal succeeded; do not leave the user stuck here.
+      }
+      router.replace("/");
+    } catch (e) {
+      alert((e as Error).message);
+      setIsRemoving(false);
+    }
   }
 
   // Fetch the dashboard once when the page first loads. The empty [] at the
@@ -138,16 +163,13 @@ export default function Center() {
               <p className="text-2xl font-bold">{data.name}</p>
               <p className="text-base">{data.address}</p>
             </div>
-            {/* BUTTON: "Remove from Organization" (top right, red)
-                What it does: permanently removes this donation center from Donazion.
-                Backend: POST /removeDonationCenter  { token, confirm: true }
-                TODO: ask "Are you sure?" first (that's what `confirm` is for),
-                      then send the user back to the home page on success. */}
             <button
               type="button"
-              className="h-full px-5 py-[7px] rounded-[32px] bg-[#eb4c46] text-xl leading-tight font-semibold whitespace-nowrap hover:brightness-95 transition"
+              onClick={removeCenter}
+              disabled={isRemoving}
+              className="h-full px-5 py-[7px] rounded-[32px] bg-[#eb4c46] text-xl leading-tight font-semibold whitespace-nowrap hover:brightness-95 disabled:opacity-60 disabled:cursor-not-allowed transition"
             >
-              Remove from Organization
+              {isRemoving ? "Removing..." : "Remove from Organization"}
             </button>
           </div>
         </header>

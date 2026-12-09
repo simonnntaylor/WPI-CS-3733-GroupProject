@@ -292,23 +292,28 @@ Syntax same as Login Organization.
 ## Remove DonationCenter - Mike
 
 ```
-/removeDonationCenter
+/donationCenter/remove
 POST
+Authorization: Cognito ID token
     {
-      "token": "abc123token",
       "confirm": true
     }
     200:
     {
       "name": "Worcester Food Pantry",
-      "message": "DonationCenter successfully removed"
+      "message": "Donation center successfully removed"
     }
     400:
     {
-      "error": "Invalid or expired token"
-    }
-    {
       "error": "Removal must be confirmed"
+    }
+    403:
+    {
+      "error": "Only donation centers can remove their registration"
+    }
+    404:
+    {
+      "error": "Donation center not found"
     }
 ```
 
