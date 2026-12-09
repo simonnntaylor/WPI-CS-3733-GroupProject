@@ -34,6 +34,20 @@ type SearchResult = {
   total: number; // how many centers match, across all pages
 };
 
+type CategoryItem = {
+    item_name: string;
+    low_price: string | number;
+    high_price: string | number;
+};
+
+type BoxItem = {
+    itemID: string;
+    categoryName: string;
+    itemName: string;
+    price: number;
+    quantity: number;
+};
+
 // How many centers to show per page. 3 fits the list box in the design.
 const PAGE_SIZE = 3;
 
@@ -81,6 +95,13 @@ export default function Donate() {
   //Stores the info given from the box Lambda function
   const [boxID, setBoxID] = useState<string | null>(null);
   const [preparingBox, setPreparingBox] = useState(false);
+  const [selectedCategory, setSelectedCategory] = useState("");
+  const [selectedItem, setSelectedItem] = useState("");
+  const [price, setPrice] = useState("");
+  const [quantity, setQuantity] = useState(1);
+  const [addingItem, setAddingItem] = useState(false);
+  const [categoryItems, setCategoryItems] = useState<CategoryItem[]>([]);
+  const [boxItems, setBoxItems] = useState<BoxItem[]>([]);
 
   // How many pages there are, e.g. 7 centers at 3 per page = 3 pages.
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -152,6 +173,85 @@ export default function Donate() {
     }
   }
 
+  async function addItemToBox() {
+      if (!boxID || addingItem) {
+          return;
+      }
+
+      setAddingItem(true);
+      setError("");
+
+      try {
+          const response = await apiPost<{ itemID: string }>(
+              "donor/addItemToBox",
+              {
+                  boxID: boxID,
+                  categoryName: selectedCategory,
+                  itemName: selectedItem,
+                  price: Number(price),
+                  quantity: quantity
+              }
+          );
+          //Add the successfully donated item to the displayed box
+          setBoxItems(previous => [
+              ...previous,
+              {
+                  itemID: response.itemID,
+                  categoryName: selectedCategory,
+                  itemName: selectedItem,
+                  price: Number(price),
+                  quantity: quantity
+              }
+          ]);
+
+          //Reset the inputs after successfully adding the item
+          setSelectedItem("");
+          setPrice("");
+          setQuantity(1);
+      }
+      catch (error) {
+          setError((error as Error).message);
+      }
+      finally {
+          setAddingItem(false);
+      }
+  }
+
+  async function loadCategoryItems(categoryName: string) {
+
+    //Update the selected category and reset the item inputs
+    setSelectedCategory(categoryName);
+    setSelectedItem("");
+    setPrice("");
+    setCategoryItems([]);
+    setError("");
+
+    //Check if a category has been selected
+    if (!categoryName) {
+        return;
+    }
+
+    try {
+        //Retrieve the items and their price ranges for the selected category
+        const response = await apiGet<{ items: CategoryItem[] }>(
+            "donor/listCategoryItems",
+            { categoryName }
+        );
+
+        //Update the available items in the dropdown
+        setCategoryItems(response.items);
+    }
+    catch (error) {
+        //Display any errors returned by the API
+        setError((error as Error).message);
+    }
+  }
+
+  //Retrieve the price range for the selected item
+  const selectedItemInfo = categoryItems.find(
+      (item) => item.item_name === selectedItem
+  );
+
   return (
     <div className="min-h-screen w-full flex items-center justify-center bg-NAVY p-10 font-sf text-black">
       {/* Big light grey card holding everything */}
@@ -173,6 +273,7 @@ export default function Donate() {
               >
                 Zip Code
               </button>
+
               {/* Wish List Item: pick a category to filter the list. Picking
                   one goes back to page 1 of the filtered results. */}
               <label htmlFor="wish-list-category" className="sr-only">
@@ -290,17 +391,131 @@ export default function Donate() {
         {/* Your Donation Box */}
         <section className="mt-auto pt-[29px]">
           <h2 className="text-4xl">Your Donation Box</h2>
-          <div className="mt-[25px] h-[165px] rounded-[15px] border-[3px] border-black bg-[#d9d9d9] px-[22px] py-[20px]">
-            {/* Building the box (Prepare Box / Add Item to Box) is its own
-                use case and not built yet. For now this shows the chosen center. */}
+          <div className="mt-[25px] min-h-[165px] rounded-[15px] border-[3px] border-black bg-[#d9d9d9] px-[22px] py-[20px]">
             {chosen ? (
-              <p className="text-[32px]">
-                Donating to{" "}
-                <span className="font-semibold">{chosen.center_name}</span>
-                <span className="block text-2xl text-[#7a7a7a]">
-                  {chosen.street_address}
-                </span>
-              </p>
+              <>
+                {/* Display the selected donation center */}
+                <p className="text-[32px]">
+                  Donating to{" "}
+                  <span className="font-semibold">{chosen.center_name}</span>
+                  <span className="block text-2xl text-[#7a7a7a]">
+                    {chosen.street_address}
+                  </span>
+                </p>
+
+                {/* Select the item category */}
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => loadCategoryItems(e.target.value)}
+                >
+                  <option value="">Select Category</option>
+
+                  {categories.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Select the item within the category */}
+                <select
+                  value={selectedItem}
+                  onChange={(e) => setSelectedItem(e.target.value)}
+                  disabled={!selectedCategory}
+                >
+                  <option value="">Select Item</option>
+
+                  {categoryItems.map((item) => (
+                    <option key={item.item_name} value={item.item_name}>
+                      {item.item_name}
+                    </option>
+                  ))}
+                </select>
+
+                {/* Enter the price of the item */}
+                <input
+                  type="number"
+                  placeholder="Price"
+                  value={price}
+                  min={Number(selectedItemInfo?.low_price ?? 0)}
+                  max={Number(selectedItemInfo?.high_price ?? 0)}
+                  step={0.01}
+                  disabled={!selectedItem}
+                  onChange={(e) => setPrice(e.target.value)}
+                />
+
+                {/* Display the allowed price range */}
+                {selectedItemInfo && (
+                  <p className="text-lg text-[#7a7a7a]">
+                    Allowed Price Range: $
+                    {Number(selectedItemInfo.low_price).toFixed(2)}
+                    {" - $"}
+                    {Number(selectedItemInfo.high_price).toFixed(2)}
+                  </p>
+                )}               
+
+                {/* Enter the quantity of the item */}
+                <input
+                  type="number"
+                  value={quantity}
+                  min={1}
+                  step={1}
+                  onChange={(e) => setQuantity(Number(e.target.value))}
+                />
+
+                {/* Add the item to the box */}
+                <button
+                  type="button"
+                  onClick={addItemToBox}
+                  disabled={
+                    addingItem ||
+                    !boxID ||
+                    !selectedCategory ||
+                    !selectedItem ||
+                    !price.trim() ||
+                    !Number.isInteger(quantity) ||
+                    quantity < 1
+                  }
+                >
+                  {addingItem ? "Adding..." : "Add Item"}
+                </button>
+
+                {/* Display the items added to the box */}
+                {boxItems.length > 0 && (
+                  <table className="w-full mt-6 text-xl text-left">
+                    <thead>
+                      <tr className="border-b-2 border-black">
+                        <th>Category</th>
+                        <th>Item</th>
+                        <th>Price</th>
+                        <th>Quantity</th>
+                        <th>Total</th>
+                      </tr>
+                    </thead>
+
+                    <tbody>
+                      {boxItems.map((item) => (
+                        <tr key={item.itemID} className="border-b border-gray-400">
+                          <td>{item.categoryName}</td>
+                          <td>{item.itemName}</td>
+                          <td>${item.price.toFixed(2)}</td>
+                          <td>{item.quantity}</td>
+                          <td>${(item.price * item.quantity).toFixed(2)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+
+                {/* Calculate and display the total value of the box */}
+                <p className="mt-4 text-2xl font-semibold">
+                  Total Box Value: $
+                  {boxItems.reduce(
+                    (total, item) => total + item.price * item.quantity,
+                    0
+                  ).toFixed(2)}
+                </p>
+              </>
             ) : (
               <p className="text-[32px] text-[#8b8b8b] font-italic">
                 Choose a center from the list or map, then press “Donate here”
