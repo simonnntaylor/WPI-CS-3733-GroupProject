@@ -267,7 +267,7 @@ export default function Center() {
                 >
                   ‹ Previous
                 </button>
-                <span className="whitespace-nowrap">Page {page} of {totalPages}</span>
+                <span className="whitespace-nowrap">
                   Page {page} of {totalPages}
                 </span>
                 <button
