@@ -148,7 +148,7 @@ POST
 ## Remove Category Item - Sam
 
 ```
-/removeCategoryItem
+/organization/removeCategoryItem
 POST
 {
    "category": "Furniture",
@@ -166,7 +166,7 @@ POST
          "error": "Category for this item does not exist"
     }
     {
-         "error": "Category Item for this item does not exist"
+         "error": "Category item for this item does not exist"
     }
 ```
 
