@@ -63,18 +63,26 @@ export default function Center() {
   // message if the request failed.
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
+  const [isRemoving, setIsRemoving] = useState(false);
 
   async function removeCenter() {
+    if (isRemoving) return;
     if (!window.confirm("Are you sure you want to remove this donation center from the Organization?")) {
       return;
     }
 
+    setIsRemoving(true);
     try {
       await apiPost("donationCenter/remove", { confirm: true });
-      await signOut();
+      try {
+        await signOut();
+      } catch {
+        // The database removal succeeded; do not leave the user stuck here.
+      }
       router.replace("/");
     } catch (e) {
       alert((e as Error).message);
+      setIsRemoving(false);
     }
   }
 
@@ -116,9 +124,10 @@ export default function Center() {
             <button
               type="button"
               onClick={removeCenter}
-              className="h-full px-5 py-[7px] rounded-[32px] bg-[#eb4c46] text-xl leading-tight font-semibold whitespace-nowrap hover:brightness-95 transition"
+              disabled={isRemoving}
+              className="h-full px-5 py-[7px] rounded-[32px] bg-[#eb4c46] text-xl leading-tight font-semibold whitespace-nowrap hover:brightness-95 disabled:opacity-60 disabled:cursor-not-allowed transition"
             >
-              Remove from Organization
+              {isRemoving ? "Removing..." : "Remove from Organization"}
             </button>
           </div>
         </header>
