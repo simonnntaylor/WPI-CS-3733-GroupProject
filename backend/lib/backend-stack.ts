@@ -102,15 +102,21 @@ export class BackendStack extends cdk.Stack {
     // ---------------------------------------------------------------------
     this.addEndpoint('GET', 'whoami', 'lambda/whoami/index.ts');
     this.addEndpoint('GET', 'donationCenter/showDashboard', 'lambda/donationCenter/showDashboard/index.ts');
+    this.addEndpoint('GET', 'donationCenter/listInventory', 'lambda/donationCenter/listInventory/index.ts');
     this.addEndpoint('POST', 'donationCenter/remove', 'lambda/donationCenter/remove/index.ts');
     this.addEndpoint('GET', 'organization/showDashboard', 'lambda/organization/showDashboard/index.ts');
     this.addEndpoint('POST', 'organization/addCategory', 'lambda/organization/addCategory/index.ts');
     this.addEndpoint('POST', 'organization/removeCategory', 'lambda/organization/removeCategory/index.ts');
-    this.addEndpoint('POST','donationCenter/register','lambda/donationCenter/register/index.ts');
+    this.addEndpoint('POST', 'organization/addCategoryItem', 'lambda/organization/addCategoryItem/index.ts');
+    this.addEndpoint('POST', 'organization/editCategoryItem', 'lambda/organization/editCategoryItem/index.ts');
+    this.addEndpoint('POST', 'donationCenter/register', 'lambda/donationCenter/register/index.ts');
     this.addEndpoint('GET', 'donor/listDonationCenters', 'lambda/donor/listDonationCenters/index.ts');
     this.addEndpoint('GET', 'donor/searchDonationCenterByWishListCategory', 'lambda/donor/searchDonationCenterByWishListCategory/index.ts');
     this.addEndpoint('GET', 'donor/listCategories', 'lambda/donor/listCategories/index.ts');
+    this.addEndpoint('POST', 'donor/prepareBox', 'lambda/donor/prepareBox/index.ts');
     this.addEndpoint('GET', 'donor/donationCenterMap', 'lambda/donor/mapCenters/index.ts', false);
+    this.addEndpoint('POST', 'donor/addItemToBox', 'lambda/donor/addItemToBox/index.ts');
+    this.addEndpoint('GET', 'donor/listCategoryItems', 'lambda/donor/listCategoryItems/index.ts');
 
     // Printed after `cdk deploy`. The frontend needs this URL.
     new cdk.CfnOutput(this, 'ApiUrl', { value: this.api.url });

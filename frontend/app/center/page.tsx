@@ -28,6 +28,15 @@ type Dashboard = {
   totalValue: number;
 };
 
+type InventoryPage = {
+  inventory: InventoryItem[];
+  page: number;
+  pageSize: number;
+  total: number;
+};
+
+const PAGE_SIZE = 10;
+
 // Formats a number as dollars, e.g. 176 -> "$176.00", 1234.5 -> "$1,234.50".
 function money(value: number) {
   return value.toLocaleString("en-US", { style: "currency", currency: "USD" });
@@ -64,6 +73,38 @@ export default function Center() {
   const [data, setData] = useState<Dashboard | null>(null);
   const [error, setError] = useState("");
   const [isRemoving, setIsRemoving] = useState(false);
+  // Paginated inventory from GET /donationCenter/listInventory.
+  const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [inventoryLoading, setInventoryLoading] = useState(true);
+  const [inventoryError, setInventoryError] = useState("");
+
+  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  function fetchInventory(forPage: number) {
+    return apiGet<InventoryPage>("donationCenter/listInventory", {
+      page: String(forPage),
+      pageSize: String(PAGE_SIZE),
+    })
+      .then((res) => {
+        setInventory(res.inventory);
+        setTotal(res.total);
+      })
+      .catch((e: Error) => {
+        setInventoryError(e.message);
+        setInventory([]);
+        setTotal(0);
+      })
+      .finally(() => setInventoryLoading(false));
+  }
+
+  function loadInventory(newPage: number) {
+    setPage(newPage);
+    setInventoryLoading(true);
+    setInventoryError("");
+    fetchInventory(newPage);
+  }
 
   async function removeCenter() {
     if (isRemoving) return;
@@ -93,6 +134,7 @@ export default function Center() {
     apiGet<Dashboard>("donationCenter/showDashboard")
       .then(setData)
       .catch((e: Error) => setError(e.message));
+    fetchInventory(1);
   }, []);
 
   // e.g. "Donation center not found", or "Unauthorized" if nobody is logged in.
@@ -182,37 +224,62 @@ export default function Center() {
             </div>
             {/* Items fill a column top to bottom, then wrap into the next column */}
             <ul className="flex-1 min-h-0 flex flex-col flex-wrap content-start gap-[5px] overflow-x-auto">
-              {data.inventory.length === 0 && (
-                <li className="w-[332px] h-10 px-5 flex items-end text-2xl italic">No items yet</li>
+              {inventoryLoading && (
+                <li className="w-[332px] h-10 px-5 flex items-end text-2xl italic">
+                  Loading...
+                </li>
+              )}
+              {!inventoryLoading && inventoryError && (
+                <li className="w-[332px] h-10 px-5 flex items-end text-2xl text-red-600">
+                  {inventoryError}
+                </li>
+              )}
+              {!inventoryLoading && !inventoryError && inventory.length === 0 && (
+                <li className="w-[332px] h-10 px-5 flex items-end text-2xl italic">
+                  No items yet
+                </li>
               )}
               {/* key={item.id}: the same item name can appear twice (different
                   donor prices), but each row's id is unique. */}
-              {data.inventory.map((item) => (
-                <li
-                  key={item.id}
-                  title={`${item.category}: ${item.quantity} x ${money(item.price)}`}
-                  className="w-[332px] h-10 px-5 flex items-end justify-between gap-2 rounded-[20px] text-2xl leading-tight font-semibold"
-                >
-                  <span className="truncate">
-                    {item.name} <span className="font-normal">x{item.quantity}</span>
-                  </span>
-                  <span className="text-lg font-normal">{money(item.price)}</span>
-                </li>
-              ))}
+              {!inventoryLoading &&
+                !inventoryError &&
+                inventory.map((item) => (
+                  <li
+                    key={item.id}
+                    title={`${item.category}: ${item.quantity} x ${money(item.price)}`}
+                    className="w-[332px] h-10 px-5 flex items-end justify-between gap-2 rounded-[20px] text-2xl leading-tight font-semibold"
+                  >
+                    <span className="truncate">
+                      {item.name} <span className="font-normal">x{item.quantity}</span>
+                    </span>
+                    <span className="text-lg font-normal">{money(item.price)}</span>
+                  </li>
+                ))}
             </ul>
-            <div className="h-[92px] p-6 flex items-center justify-end gap-3 bg-TERTIARY">
-              {/* BUTTON: "Remove Item" (bottom of the inventory panel)
-                  What it does: removes the selected item from this center's inventory
-                  (for example, after it's been given away).
-                  Backend: NOT IN APIDesign.md YET. There is no inventory-removal endpoint.
-                  TODO: agree on an endpoint with the team, then refresh the list and totals. */}
-              <PanelButton label="Remove Item" />
-              {/* BUTTON: "Add Item" (bottom of the inventory panel)
-                  What it does: adds an item to this center's inventory by hand.
-                  Backend: NOT IN APIDesign.md YET. Right now items only enter inventory
-                  when a donor's box is donated (/completeBoxDonation).
-                  TODO: check with the team whether centers should add items directly. */}
-              <PanelButton label="Add Item" />
+            <div className="h-[92px] p-6 flex items-center justify-between gap-3 bg-TERTIARY">
+              <div className="flex items-center gap-3 text-NAVY text-[17px] font-semibold">
+                <button
+                  type="button"
+                  disabled={inventoryLoading || page <= 1}
+                  onClick={() => loadInventory(page - 1)}
+                  className="h-11 px-4 rounded-xl bg-SECONDARY text-NAVY whitespace-nowrap hover:brightness-95 disabled:opacity-40 transition"
+                >
+                  ‹ Previous
+                </button>
+                <span className="whitespace-nowrap">Page {page} of {totalPages}</span>
+                <button
+                  type="button"
+                  disabled={inventoryLoading || page >= totalPages}
+                  onClick={() => loadInventory(page + 1)}
+                  className="h-11 px-4 rounded-xl bg-SECONDARY text-NAVY whitespace-nowrap hover:brightness-95 disabled:opacity-40 transition"
+                >
+                  Next ›
+                </button>
+              </div>
+              <div className="flex items-center gap-3">
+                <PanelButton label="Remove Item" />
+                <PanelButton label="Add Item" />
+              </div>
             </div>
           </section>
         </main>
