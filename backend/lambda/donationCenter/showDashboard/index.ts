@@ -1,23 +1,16 @@
 // GET /donationCenter/showDashboard
-// Login required (any logged-in user, group is NOT checked for now).
+// Login required (DonationCenter group).
 // Request:  no body or URL inputs. WHO is asking comes from the Cognito login.
 // Response: everything the donation center dashboard page displays.
 
 import { query } from '../../shared/db';
-import { getUsername } from '../../shared/auth';
+import { requireGroup } from '../../shared/auth';
 import { ok, fail } from '../../shared/response';
 
 export const handler = async (event: any) => {
-  // 1. Find out which center is asking.
-  //    API Gateway already checked the login. getUsername reads who it is:
-  //    the center's name (its Cognito username).
-  //    TEMPORARY: group check turned off. To turn it back on, use
-  //      const centerName = requireGroup(event, 'DonationCenter');
-  //    (import requireGroup instead of getUsername) and
-  //    return fail('Only donation centers can view this dashboard', 403) if null.
-  const centerName = getUsername(event);
+  const centerName = requireGroup(event, 'DonationCenter');
   if (!centerName) {
-    return fail('Not logged in', 401);
+    return fail('Only donation centers can view this dashboard', 403);
   }
 
   // TODO 2. Look up the center's info.

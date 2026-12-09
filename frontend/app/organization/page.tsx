@@ -21,6 +21,13 @@ type Center = {
 type Category = {
   name: string;
   itemCount: number; // how many category items (e.g. Clothing: Shoes, Jacket = 2)
+  items: CategoryItem[];
+};
+// One category item, e.g. Shoes, allowed to be priced from $10 to $30.
+type CategoryItem = {
+  name: string;
+  lowPrice: number;
+  highPrice: number;
 };
 type OrgDashboard = {
   centers: Center[];
@@ -75,6 +82,50 @@ export default function Organization() {
   const [categoryMessage, setCategoryMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Names of the categories whose items are showing (opened with the chevron).
+  // Any number can be open at once.
+  const [openCategories, setOpenCategories] = useState<string[]>([]);
+
+  // Open a category if it's closed, close it if it's open.
+  function toggleCategory(name: string) {
+    setOpenCategories((open) =>
+      open.includes(name) ? open.filter((n) => n !== name) : [...open, name]
+    );
+  }
+
+  // Add Category Item: which category's form is open (null = none, only one
+  // at a time), what's typed in it, and a success/error message for it.
+  const [addingTo, setAddingTo] = useState<string | null>(null);
+  const [newItemName, setNewItemName] = useState("");
+  const [newItemLow, setNewItemLow] = useState("");
+  const [newItemHigh, setNewItemHigh] = useState("");
+  const [itemMessage, setItemMessage] = useState<{ category: string; ok: boolean; text: string } | null>(null);
+
+  // Show the Add Category Item form under a category, with empty boxes.
+  function openAddItem(category: string) {
+    setAddingTo(category);
+    setNewItemName("");
+    setNewItemLow("");
+    setNewItemHigh("");
+    setItemMessage(null);
+  }
+
+  // Edit Category Item: which item is being edited (null = none, only one at
+  // a time) and what's typed in its price boxes. Messages reuse itemMessage.
+  // Only prices can be edited: item names are permanent (see db/schema.sql).
+  const [editing, setEditing] = useState<{ category: string; name: string } | null>(null);
+  const [editLow, setEditLow] = useState("");
+  const [editHigh, setEditHigh] = useState("");
+
+  // Pencil clicked: turn that item's prices into boxes filled with its
+  // current low and high price.
+  function openEditItem(category: string, item: CategoryItem) {
+    setEditing({ category, name: item.name });
+    setEditLow(String(item.lowPrice));
+    setEditHigh(String(item.highPrice));
+    setItemMessage(null);
+  }
+
   // Fetch the dashboard once when the page first loads. The empty [] at the
   // end means "run once", not on every re-render.
   useEffect(() => {
@@ -100,6 +151,57 @@ export default function Organization() {
     } catch (err) {
       // e.g. "Category already exists" or "Category name can't be an empty string"
       setCategoryMessage({ ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Add Category Item: POST /organization/addCategoryItem
+  //   { category, name, lowPrice, highPrice }
+  async function handleAddCategoryItem(e: React.SyntheticEvent, category: string) {
+    e.preventDefault(); // stop the form from reloading the page
+    setBusy(true);
+    try {
+      // The boxes hold text, so turn the prices into numbers. An empty box
+      // is sent as null so the backend says "Prices must be numbers".
+      const res = await apiPost<{ message: string }>("organization/addCategoryItem", {
+        category,
+        name: newItemName,
+        lowPrice: newItemLow.trim() === "" ? null : Number(newItemLow),
+        highPrice: newItemHigh.trim() === "" ? null : Number(newItemHigh),
+      });
+      setItemMessage({ category, ok: true, text: res.message });
+      setAddingTo(null); // close the form
+      await reload(); // so the new item and the count show up
+    } catch (err) {
+      // e.g. "Low price cannot exceed high price" or "Category item already exists"
+      setItemMessage({ category, ok: false, text: (err as Error).message });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // Edit Category Item: POST /organization/editCategoryItem
+  //   { category, name, lowPrice, highPrice }
+  async function handleEditCategoryItem(e: React.SyntheticEvent) {
+    e.preventDefault(); // stop the form from reloading the page
+    if (!editing) return;
+    const { category, name } = editing;
+    setBusy(true);
+    try {
+      // Same as Add: turn the price boxes into numbers, empty = null.
+      const res = await apiPost<{ message: string }>("organization/editCategoryItem", {
+        category,
+        name,
+        lowPrice: editLow.trim() === "" ? null : Number(editLow),
+        highPrice: editHigh.trim() === "" ? null : Number(editHigh),
+      });
+      setItemMessage({ category, ok: true, text: res.message });
+      setEditing(null); // back to the normal row
+      await reload(); // so the new prices show up
+    } catch (err) {
+      // e.g. "Low price cannot exceed high price"
+      setItemMessage({ category, ok: false, text: (err as Error).message });
     } finally {
       setBusy(false);
     }
@@ -149,33 +251,208 @@ export default function Organization() {
               {data.categories.length === 0 && (
                 <li className="px-[5px] text-xl italic">No categories yet</li>
               )}
-              {data.categories.map((category) => (
-                <li key={category.name} className="relative h-[78px] shrink-0 px-4 py-4 bg-NAVY text-white">
-                  <p className="text-2xl font-semibold">{category.name}</p>
-                  {/* BUTTON (chevron + count): open this category's items.
-                      Backend: categories / category items are their own use case
-                      (not built yet). */}
-                  <p className="absolute left-[162px] bottom-[10px] flex items-center text-xl font-semibold">
-                    <Image src="/organization/chevron-right.svg" alt="" width={22} height={22} unoptimized />
-                    {category.itemCount} {category.itemCount === 1 ? "Item" : "Items"}
-                  </p>
-                  {/* BUTTON (pencil): edit this category's items.
-                      Backend: category items are their own use case (not built yet). */}
-                  <button type="button" aria-label={`Edit ${category.name}`} className="absolute right-3 top-4">
-                    <Image src="/organization/pencil-25.svg" alt="" width={25} height={25} unoptimized />
-                  </button>
-                  {/* BUTTON (Remove): Remove Category use case.
-                      Not in the Figma frame, added so the use case can be done. */}
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => handleRemoveCategory(category.name)}
-                    className="absolute right-3 bottom-2 text-sm text-SECONDARY hover:text-white hover:underline disabled:opacity-50"
-                  >
-                    Remove
-                  </button>
-                </li>
-              ))}
+              {data.categories.map((category) => {
+                const isOpen = openCategories.includes(category.name);
+                return (
+                  <li key={category.name} className="shrink-0 bg-NAVY text-white">
+                    {/* Top part of the card: same 78px tall layout as the design. */}
+                    <div className="relative h-[78px] px-4 py-4">
+                      <p className="text-2xl font-semibold">{category.name}</p>
+                      {/* BUTTON (chevron + count): show / hide this category's items.
+                          The chevron points right when closed and down when open. */}
+                      <button
+                        type="button"
+                        onClick={() => toggleCategory(category.name)}
+                        aria-expanded={isOpen}
+                        className="absolute left-[162px] bottom-[10px] flex items-center text-xl font-semibold hover:text-SECONDARY"
+                      >
+                        <Image
+                          src="/organization/chevron-right.svg"
+                          alt=""
+                          width={22}
+                          height={22}
+                          unoptimized
+                          className={`transition-transform ${isOpen ? "rotate-90" : ""}`}
+                        />
+                        {category.itemCount} {category.itemCount === 1 ? "Item" : "Items"}
+                      </button>
+                      {/* BUTTON (pencil): edit this category's items.
+                          Backend: category items are their own use case (not built yet). */}
+                      <button type="button" aria-label={`Edit ${category.name}`} className="absolute right-3 top-4">
+                        <Image src="/organization/pencil-25.svg" alt="" width={25} height={25} unoptimized />
+                      </button>
+                      {/* BUTTON (Remove): Remove Category use case.
+                          Not in the Figma frame, added so the use case can be done. */}
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => handleRemoveCategory(category.name)}
+                        className="absolute right-3 bottom-2 text-sm text-SECONDARY hover:text-white hover:underline disabled:opacity-50"
+                      >
+                        Remove
+                      </button>
+                    </div>
+
+                    {/* The category's items, shown when the chevron is open:
+                        each item's name and its allowed price range. */}
+                    {isOpen && (
+                      <ul className="px-4 pb-4 flex flex-col gap-2 border-t border-SECONDARY/30 pt-3">
+                        {category.items.length === 0 && (
+                          <li className="text-lg italic text-SECONDARY">No items in this category yet</li>
+                        )}
+                        {category.items.map((item) =>
+                          editing?.category === category.name && editing.name === item.name ? (
+                            // Edit Category Item: the prices turn into boxes
+                            // (the name stays as text). Save or ✕ to cancel.
+                            <li key={item.name}>
+                              <form onSubmit={handleEditCategoryItem} className="flex items-center gap-2">
+                                <span className="flex-1 min-w-0 truncate text-lg">{item.name}</span>
+                                <label className="sr-only" htmlFor="edit-item-low">
+                                  Low price
+                                </label>
+                                <input
+                                  id="edit-item-low"
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={editLow}
+                                  onChange={(e) => setEditLow(e.target.value)}
+                                  autoFocus
+                                  className="w-[72px] h-[36px] px-2 rounded-[7px] bg-white text-black text-base"
+                                />
+                                <label className="sr-only" htmlFor="edit-item-high">
+                                  High price
+                                </label>
+                                <input
+                                  id="edit-item-high"
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={editHigh}
+                                  onChange={(e) => setEditHigh(e.target.value)}
+                                  className="w-[72px] h-[36px] px-2 rounded-[7px] bg-white text-black text-base"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={busy}
+                                  className="h-[36px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110 disabled:opacity-50"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditing(null)}
+                                  aria-label="Cancel"
+                                  className="h-[36px] px-1 text-SECONDARY hover:text-white"
+                                >
+                                  ✕
+                                </button>
+                              </form>
+                            </li>
+                          ) : (
+                            <li key={item.name} className="flex items-center gap-4 text-lg">
+                              <span className="flex-1 min-w-0 truncate">{item.name}</span>
+                              <span className="whitespace-nowrap text-SECONDARY">
+                                {money(item.lowPrice)} – {money(item.highPrice)}
+                              </span>
+                              {/* BUTTON (pencil): edit this item's low and high price. */}
+                              <button
+                                type="button"
+                                onClick={() => openEditItem(category.name, item)}
+                                aria-label={`Edit ${item.name}`}
+                                className="shrink-0 hover:opacity-75"
+                              >
+                                <Image src="/organization/pencil-25.svg" alt="" width={20} height={20} unoptimized />
+                              </button>
+                            </li>
+                          )
+                        )}
+
+                        {/* Add Category Item use case. Not in the Figma frame:
+                            a button that opens a small form (name, low, high). */}
+                        <li className="pt-2">
+                          {addingTo === category.name ? (
+                            <form
+                              onSubmit={(e) => handleAddCategoryItem(e, category.name)}
+                              className="flex gap-2"
+                            >
+                              <label className="sr-only" htmlFor={`item-name-${category.name}`}>
+                                Item name
+                              </label>
+                              <input
+                                id={`item-name-${category.name}`}
+                                value={newItemName}
+                                onChange={(e) => setNewItemName(e.target.value)}
+                                placeholder="Item name"
+                                autoFocus
+                                className="flex-1 min-w-0 h-[36px] px-2 rounded-[7px] bg-white text-black text-base"
+                              />
+                              <label className="sr-only" htmlFor={`item-low-${category.name}`}>
+                                Low price
+                              </label>
+                              <input
+                                id={`item-low-${category.name}`}
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={newItemLow}
+                                onChange={(e) => setNewItemLow(e.target.value)}
+                                placeholder="Low $"
+                                className="w-[72px] h-[36px] px-2 rounded-[7px] bg-white text-black text-base"
+                              />
+                              <label className="sr-only" htmlFor={`item-high-${category.name}`}>
+                                High price
+                              </label>
+                              <input
+                                id={`item-high-${category.name}`}
+                                type="number"
+                                min="0"
+                                step="0.01"
+                                value={newItemHigh}
+                                onChange={(e) => setNewItemHigh(e.target.value)}
+                                placeholder="High $"
+                                className="w-[72px] h-[36px] px-2 rounded-[7px] bg-white text-black text-base"
+                              />
+                              <button
+                                type="submit"
+                                disabled={busy}
+                                className="h-[36px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110 disabled:opacity-50"
+                              >
+                                Add
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setAddingTo(null)}
+                                aria-label="Cancel"
+                                className="h-[36px] px-1 text-SECONDARY hover:text-white"
+                              >
+                                ✕
+                              </button>
+                            </form>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => openAddItem(category.name)}
+                              className="h-[36px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110"
+                            >
+                              + Add Category Item
+                            </button>
+                          )}
+                          {itemMessage?.category === category.name && (
+                            <p
+                              className={`mt-2 text-sm font-semibold ${
+                                itemMessage.ok ? "text-green-300" : "text-red-300"
+                              }`}
+                            >
+                              {itemMessage.text}
+                            </p>
+                          )}
+                        </li>
+                      </ul>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
 
             {/* Add Category use case. Not in the Figma frame, added so the use

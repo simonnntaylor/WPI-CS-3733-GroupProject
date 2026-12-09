@@ -14,13 +14,13 @@
 //           401 { "error": "Not logged in" }
 
 import { query } from '../../shared/db';
-import { getUsername } from '../../shared/auth';
+import { requireGroup } from '../../shared/auth';
 import { ok, fail } from '../../shared/response';
 
 export const handler = async (event: any) => {
-  const centerName = getUsername(event);
+  const centerName = requireGroup(event, 'DonationCenter');
   if (!centerName) {
-    return fail('Not logged in', 401);
+    return fail('Only donation centers can view inventory', 403);
   }
 
   const params = event.queryStringParameters ?? {};

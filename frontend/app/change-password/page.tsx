@@ -42,7 +42,6 @@ export default function ChangePassword() {
       try {
         const user = await getCurrentUser();
         setCurrentUser(user);
-        console.log("Current user:", user);
       } catch (error) {
         console.error("Error fetching current user:", error);
       }
