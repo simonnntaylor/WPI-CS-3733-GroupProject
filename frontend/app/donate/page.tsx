@@ -220,6 +220,37 @@ export default function Donate() {
       }
   }
 
+  async function removeItemFromBox(itemID: string) {
+
+    //Make sure a box has been created
+    if (!boxID) {
+        return;
+    }
+
+    //Clear any previous errors
+    setError("");
+
+    try {
+        //Send a request to remove the item from the database
+        await apiPost<{ success: boolean }>(
+            "donor/removeItemFromBox",
+            {
+                boxID: boxID,
+                itemID: itemID
+            }
+        );
+
+        //Remove the item from the frontend by filtering out its ID
+        setBoxItems(previous =>
+            previous.filter(item => item.itemID !== itemID)
+        );
+    }
+    catch (error) {
+        //Display an error if the item could not be removed
+        setError(error instanceof Error ? error.message : "Failed to remove item");
+    }
+  }
+
   async function loadCategoryItems(categoryName: string) {
 
     //Update the selected category and reset the item inputs
@@ -493,6 +524,7 @@ export default function Donate() {
                         <th>Price</th>
                         <th>Quantity</th>
                         <th>Total</th>
+                        <th>Remove</th>
                       </tr>
                     </thead>
 
@@ -504,6 +536,14 @@ export default function Donate() {
                           <td>${item.price.toFixed(2)}</td>
                           <td>{item.quantity}</td>
                           <td>${(item.price * item.quantity).toFixed(2)}</td>
+                          <td>
+                            <button
+                                onClick={() => removeItemFromBox(item.itemID)}
+                                className="rounded bg-red-600 px-3 py-1 text-white hover:bg-red-700"
+                            >
+                                Remove
+                            </button>
+                        </td>
                         </tr>
                       ))}
                     </tbody>
