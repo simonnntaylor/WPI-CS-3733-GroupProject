@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { apiGet, apiPost } from "@/lib/api";
 import type { CenterMap } from "./DonorMap";
+import { jsPDF } from "jspdf";
 
 const DonorMap = dynamic(() => import("./DonorMap"), {
   ssr: false,
@@ -250,6 +251,121 @@ export default function Donate() {
         setError(error instanceof Error ? error.message : "Failed to remove item");
     }
   }
+
+  //Generate a PDF receipt using jsPDF
+  //Documentation: https://github.com/parallax/jsPDF
+  //API Reference: https://parallax.github.io/jsPDF/docs/jsPDF.html
+  function generateReceipt() {
+
+      //Make sure a donation center has been selected
+      if (!chosen) {
+          return;
+      }
+
+      //Create a new PDF document
+      const doc = new jsPDF();
+
+      //Add the donation center information
+      doc.text("Donazion Donation Receipt", 10, 10);
+      doc.text(`Donation Center: ${chosen.center_name}`, 10, 20);
+      doc.text(`Address: ${chosen.street_address}`, 10, 30);
+
+      //Initialize the total and vertical position
+      let total = 0;
+      let y = 50;
+
+      //Add each donated item to the document
+      for (const item of boxItems) {
+
+          const itemTotal = item.price * item.quantity;
+          total += itemTotal;
+
+          //Create a new page if the current page is full
+          if (y > 270) {
+              doc.addPage();
+              y = 10;
+          }
+
+          doc.text(`${item.itemName} x${item.quantity}`, 10, y);
+          doc.text(`Value: $${item.price.toFixed(2)} each`, 10, y + 5);
+          doc.text(`Subtotal: $${itemTotal.toFixed(2)}`, 10, y + 10);
+
+          y += 20;
+      }
+
+      //Display the total donation value
+      if (y > 270) {
+          doc.addPage();
+          y = 10;
+      }
+
+      doc.text(`Total Donation Value: $${total.toFixed(2)}`, 10, y);
+
+      //Download the PDF document
+      doc.save("Donation-Receipt.pdf");
+  }
+
+
+
+  async function completeBoxDonation() {
+
+    //Make sure the box exists and contains at least one item
+    if (!boxID || boxItems.length === 0 || completingDonation || addingItem) {
+        return;
+    }
+
+    //Prevent duplicate requests and clear previous errors
+    setCompletingDonation(true);
+    setError("");
+
+    try {
+        //Send the request to complete the donation
+        const response = await apiPost<{ success: boolean }>(
+            "donor/completeBoxDonation",
+            {
+                boxID: boxID
+            }
+        );
+
+        //Make sure the donation was successful
+        if (!response.success) {
+            throw new Error("Failed to complete donation");
+        }
+
+        //Generate and download the donation receipt
+        try {
+            generateReceipt();
+        }
+        catch (error) {
+            //Notify the donor if the receipt could not be generated
+            console.error(error);
+            alert("Donation completed, but the receipt could not be generated.");
+        }
+
+        //Reset the current donation box
+        setBoxID(null);
+        setBoxItems([]);
+        setChosen(null);
+
+        //Reset the item selection fields
+        setSelectedCategory("");
+        setSelectedItem("");
+        setCategoryItems([]);
+        setPrice("");
+        setQuantity(1);
+
+        //Notify the donor that the donation was successful
+        alert("Donation completed successfully!");
+    }
+    catch (error) {
+        //Display an error if the donation could not be completed
+        setError(error instanceof Error ? error.message : "Failed to complete donation");
+    }
+    finally {
+        //Allow future donations to be completed
+        setCompletingDonation(false);
+    }
+}
 
   async function loadCategoryItems(categoryName: string) {
 
@@ -558,6 +674,21 @@ export default function Donate() {
                     0
                   ).toFixed(2)}
                 </p>
+
+                {/* Complete the current box donation */}
+                <button
+                    type="button"
+                    onClick={completeBoxDonation}
+                    disabled={
+                        !boxID ||
+                        boxItems.length === 0 ||
+                        completingDonation ||
+                        addingItem
+                    }
+                    className="mt-4 rounded bg-green-600 px-4 py-2 text-white hover:bg-green-700 disabled:bg-gray-400"
+                >
+                    {completingDonation ? "Completing..." : "Complete Donation"}
+                </button>
               </>
             ) : (
               <p className="text-[32px] text-[#8b8b8b] font-italic">
