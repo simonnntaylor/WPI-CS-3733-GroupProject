@@ -119,6 +119,7 @@ export class BackendStack extends cdk.Stack {
     this.addEndpoint('POST', 'donor/addItemToBox', 'lambda/donor/addItemToBox/index.ts');
     this.addEndpoint('GET', 'donor/listCategoryItems', 'lambda/donor/listCategoryItems/index.ts');
     this.addEndpoint('POST', 'donor/removeItemFromBox', 'lambda/donor/removeItemFromBox/index.ts');
+    this.addEndpoint('POST', 'donor/completeBoxDonation', 'lambda/donor/completeBoxDonation/index.ts');
 
 
     // Printed after `cdk deploy`. The frontend needs this URL.

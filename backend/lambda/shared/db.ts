@@ -34,3 +34,33 @@ export async function query(sql: string, params: unknown[] = []): Promise<any[]>
   const result = await pool.query(sql, params);
   return result.rows;
 }
+
+//Execute multiple database operations within a single transaction
+export async function transaction<T>(
+    operation: (client: import('pg').PoolClient) => Promise<T>): Promise<T> {
+
+    //Retrieve a dedicated database connection
+    const client = await pool.connect();
+
+    try {
+        //Start the transaction
+        await client.query('BEGIN');
+
+        //Execute the database operations
+        const result = await operation(client);
+
+        //Save all changes to the database
+        await client.query('COMMIT');
+
+        return result;
+    }
+    catch (error) {
+        //Undo all changes if an operation fails
+        await client.query('ROLLBACK');
+        throw error;
+    }
+    finally {
+        //Release the database connection
+        client.release();
+    }
+}
