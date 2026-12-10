@@ -106,6 +106,9 @@ export default function Donate() {
   // How many pages there are, e.g. 7 centers at 3 per page = 3 pages.
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  //Track whether a donation is currently being completed
+  const [completingDonation, setCompletingDonation] = useState(false);
+
   // Ask the backend for one page of centers, then show it:
   // GET /donor/searchDonationCenterByWishListCategory?category=...&page=...&pageSize=...
   function fetchCenters(forCategory: string, forPage: number) {
