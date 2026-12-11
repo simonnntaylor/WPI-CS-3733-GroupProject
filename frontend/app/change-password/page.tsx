@@ -1,4 +1,5 @@
 "use client";
+// Change Password page (Change Password use case, for the Organization).
 //tells the bundler that the module and everything imported into it should be sent to and run in the user's browser
 import "@/lib/amplify";
 import "@/lib/auth";
@@ -11,6 +12,7 @@ import {
   getCurrentUser,
 } from "aws-amplify/auth";
 import { ChangePasswordForm } from "@/lib/auth";
+import AuthCard, { labelStyle, inputStyle, buttonStyle } from "@/components/AuthCard";
 
 export default function ChangePassword() {
   const [currentUser, setCurrentUser] = React.useState<GetCurrentUserOutput | null>(null);
@@ -51,54 +53,40 @@ export default function ChangePassword() {
   }, []);
 
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-col bg-zinc-600 items-center justify-center w-full max-w-2xl max-h-120 flex-1 px-20 text-center rounded-xl">
-        {currentUser ? (
-          "Currently logged in as: " + currentUser.username
-        ) : (
-          <>
-            <h1>Not logged in</h1>
-            <Link href="/login" className="text-blue-500 hover:underline">
-              Go to Login Page
-            </Link>
-          </>
-        )}
-        {currentUser && (
-          <>
-            <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-              <label
-                htmlFor="oldPassword"
-                className="text-zinc-900 dark:text-zinc-100 hover:animate-bounce font-bold"
-              >
-                Old Password
-              </label>
-              <input
-                type="password"
-                name="oldPassword"
-                id="oldPassword"
-                className="text-zinc-900 dark:text-zinc-100 bg-zinc-200 dark:bg-zinc-800 border border-zinc-400 dark:border-zinc-600 rounded px-2 py-1"
-              />
-              <label
-                htmlFor="newPassword"
-                className="text-zinc-900 dark:text-zinc-100 hover:animate-bounce font-bold"
-              >
-                New Password
-              </label>
-              <input
-                type="password"
-                name="newPassword"
-                id="newPassword"
-                className="text-zinc-900 dark:text-zinc-100 bg-zinc-200 dark:bg-zinc-800 border border-zinc-400 dark:border-zinc-600 rounded px-2 py-1"
-              />
-              <input
-                type="submit"
-                className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 cursor-pointer"
-              />
-            </form>
-          </>
-        )}
-        {changedPassword && <span className="text-emerald-500">Password changed successfully!</span>}
-      </main>
-    </div>
+    <AuthCard title="Change Password">
+      {currentUser ? (
+        <p className="text-center">Currently logged in as: {currentUser.username}</p>
+      ) : (
+        // Nobody is logged in, so there's no password to change
+        <p className="text-center">
+          Not logged in.{" "}
+          <Link href="/login" className="font-semibold underline">
+            Go to Login Page
+          </Link>
+        </p>
+      )}
+      {currentUser && (
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          <label htmlFor="oldPassword" className={labelStyle}>
+            Old Password
+          </label>
+          <input type="password" name="oldPassword" id="oldPassword" className={inputStyle} />
+          <label htmlFor="newPassword" className={labelStyle}>
+            New Password
+          </label>
+          <input type="password" name="newPassword" id="newPassword" className={inputStyle} />
+          <input type="submit" value="Change Password" className={`${buttonStyle} mt-2`} />
+        </form>
+      )}
+      {changedPassword && (
+        <p className="text-center text-green-800 font-semibold">Password changed successfully!</p>
+      )}
+      {/* Way back to the dashboard (Change Password is for the Organization) */}
+      {currentUser && (
+        <Link href="/organization" className="text-center font-semibold underline">
+          Back to Dashboard
+        </Link>
+      )}
+    </AuthCard>
   );
 }
