@@ -1,5 +1,5 @@
 // POST /organization/editCategoryItem
-// Login required (any logged-in user, group is NOT checked for now).
+// Login required: only the organization can do this.
 // Request:  { "category": "Furniture", "name": "Chair", "lowPrice": 15.0, "highPrice": 40.0 }
 // Response: 200 { "category": "Furniture", "name": "Chair", "lowPrice": 15, "highPrice": 40,
 //                 "message": "Category item successfully updated" }
@@ -13,15 +13,14 @@
 // rename an item, remove it and add it again.
 
 import { query } from '../../shared/db';
-import { getUsername } from '../../shared/auth';
+import { requireGroup } from '../../shared/auth';
 import { ok, fail } from '../../shared/response';
 
 export const handler = async (event: any) => {
-  // 1. Make sure someone is logged in.
-  //    TEMPORARY: group check turned off. Later: requireGroup(event, 'Organization').
-  const username = getUsername(event);
+  // 1. Make sure the organization is logged in (not a donation center).
+  const username = requireGroup(event, 'Organization');
   if (!username) {
-    return fail('Not logged in', 401);
+    return fail('Only the organization can edit category items', 403);
   }
 
   // 2. Read the inputs from the request body.
