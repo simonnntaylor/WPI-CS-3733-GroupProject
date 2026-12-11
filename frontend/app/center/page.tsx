@@ -22,10 +22,16 @@ type Dashboard = {
   address: string;
   latitude: number | null;
   longitude: number | null;
-  wishList: string[]; // category names
+  wishList: WishListItem[];
   inventory: InventoryItem[];
   totalItems: number;
   totalValue: number;
+};
+
+// One thing on the wish list: a category item, e.g. X7 in CS3733Swag.
+type WishListItem = {
+  category: string;
+  name: string;
 };
 
 type InventoryPage = {
@@ -52,20 +58,6 @@ function StatusScreen({ message }: Readonly<{ message: string }>) {
   );
 }
 
-// Small light-blue button used in both panel footers (the 4 buttons at the
-// bottom of the page). See the "BUTTON:" comments below for what each one does.
-// None of the buttons do anything yet: each needs an onClick that calls the backend.
-function PanelButton({ label }: Readonly<{ label: string }>) {
-  return (
-    <button
-      type="button"
-      className="h-11 px-6 rounded-xl bg-SECONDARY text-NAVY text-[17px] font-semibold whitespace-nowrap hover:brightness-95 transition"
-    >
-      {label}
-    </button>
-  );
-}
-
 export default function Center() {
   const router = useRouter();
   // The dashboard from the backend (null until it arrives), and an error
@@ -81,6 +73,64 @@ export default function Center() {
   const [inventoryError, setInventoryError] = useState("");
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  // Add Wishlist Item: every category (for the first dropdown), the items in
+  // the picked category (for the second dropdown), what's picked, and a
+  // success/error message to show under the wish list.
+  const [categories, setCategories] = useState<string[]>([]);
+  const [categoryItems, setCategoryItems] = useState<string[]>([]);
+  const [wishCategory, setWishCategory] = useState("");
+  const [wishItem, setWishItem] = useState("");
+  const [wishMessage, setWishMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  // Re-fetch the dashboard after a wish list change, so the list updates.
+  async function reloadDashboard() {
+    setData(await apiGet<Dashboard>("donationCenter/showDashboard"));
+  }
+
+  // First dropdown changed: remember the category and load its items
+  // into the second dropdown (GET /donor/listCategoryItems?categoryName=...).
+  async function pickWishCategory(category: string) {
+    setWishCategory(category);
+    setWishItem("");
+    setCategoryItems([]);
+    if (category === "") return;
+    const res = await apiGet<{ items: { item_name: string }[] }>("donor/listCategoryItems", {
+      categoryName: category,
+    });
+    setCategoryItems(res.items.map((item) => item.item_name));
+  }
+
+  // Add Wishlist Item: POST /donationCenter/addWishlistItem { category, name }
+  async function addWishlistItem(e: React.SyntheticEvent) {
+    e.preventDefault(); // stop the form from reloading the page
+    try {
+      const res = await apiPost<{ message: string }>("donationCenter/addWishlistItem", {
+        category: wishCategory,
+        name: wishItem,
+      });
+      setWishMessage({ ok: true, text: res.message });
+      setWishItem("");
+      await reloadDashboard();
+    } catch (err) {
+      // e.g. "Item is already on the wish list"
+      setWishMessage({ ok: false, text: (err as Error).message });
+    }
+  }
+
+  // Remove Wishlist Item: POST /donationCenter/removeWishlistItem { category, name }
+  async function removeWishlistItem(item: WishListItem) {
+    try {
+      const res = await apiPost<{ message: string }>("donationCenter/removeWishlistItem", {
+        category: item.category,
+        name: item.name,
+      });
+      setWishMessage({ ok: true, text: res.message });
+      await reloadDashboard();
+    } catch (err) {
+      setWishMessage({ ok: false, text: (err as Error).message });
+    }
+  }
 
   function fetchInventory(forPage: number) {
     return apiGet<InventoryPage>("donationCenter/listInventory", {
@@ -135,6 +185,10 @@ export default function Center() {
       .then(setData)
       .catch((e: Error) => setError(e.message));
     fetchInventory(1);
+    // Every category, for the Add Wishlist Item dropdown.
+    apiGet<{ categories: string[] }>("donor/listCategories")
+      .then((res) => setCategories(res.categories))
+      .catch((e: Error) => setWishMessage({ ok: false, text: e.message }));
   }, []);
 
   // e.g. "Donation center not found", or "Unauthorized" if nobody is logged in.
@@ -185,32 +239,82 @@ export default function Center() {
               <h2 className="text-5xl leading-tight font-bold whitespace-nowrap">Wish list items</h2>
             </div>
             <ul className="flex-1 min-h-0 flex flex-col gap-[5px] overflow-y-auto">
-              {/* The categories this center wants donated */}
+              {/* The category items this center wants donated */}
               {data.wishList.length === 0 && (
                 <li className="p-2.5 text-2xl italic">Nothing on the wish list yet</li>
               )}
-              {data.wishList.map((category) => (
-                <li key={category} className="p-2.5 rounded-lg text-[32px] leading-tight font-semibold">
-                  {category}
+              {data.wishList.map((item) => (
+                <li
+                  key={item.category + "/" + item.name}
+                  className="p-2.5 rounded-lg flex items-center justify-between gap-3"
+                >
+                  <span className="min-w-0 truncate text-[32px] leading-tight font-semibold">
+                    {item.name} <span className="text-xl font-normal">({item.category})</span>
+                  </span>
+                  {/* BUTTON (✕): Remove Wishlist Item use case. */}
+                  <button
+                    type="button"
+                    onClick={() => removeWishlistItem(item)}
+                    aria-label={`Remove ${item.name} from the wish list`}
+                    className="shrink-0 h-9 w-9 rounded-full bg-TERTIARY text-NAVY text-xl font-bold hover:brightness-95"
+                  >
+                    ✕
+                  </button>
                 </li>
               ))}
             </ul>
-            <div className="h-[92px] p-6 flex items-center justify-end gap-3 bg-TERTIARY">
-              {/* BUTTON: "Remove Category" (bottom of the wish list panel)
-                  What it does: removes the selected category from this center's wish list,
-                  so donors stop seeing that the center needs it.
-                  Backend: NOT IN APIDesign.md YET. /removeCategory is the Organization's
-                  endpoint for the global category list, not a center's wish list.
-                  TODO: agree on a wish list endpoint with the team. */}
-              <PanelButton label="Remove Category" />
-              {/* BUTTON: "Add Category" (bottom of the wish list panel)
-                  What it does: adds a category to this center's wish list (what it
-                  needs donated). Donors find centers by wish list via /searchDonationCenters.
-                  Backend: NOT IN APIDesign.md YET (same as above; /addCategory is the
-                  Organization's endpoint).
-                  TODO: agree on a wish list endpoint with the team. */}
-              <PanelButton label="Add Category" />
-            </div>
+            {/* Result of the last add/remove: green for success, red for errors */}
+            {wishMessage && (
+              <p className={`px-2.5 text-base font-semibold ${wishMessage.ok ? "text-green-800" : "text-red-700"}`}>
+                {wishMessage.text}
+              </p>
+            )}
+            {/* Add Wishlist Item use case: pick a category, then one of its
+                items, then press Add. */}
+            <form onSubmit={addWishlistItem} className="p-4 flex flex-col gap-2 bg-TERTIARY">
+              <label htmlFor="wish-category" className="sr-only">
+                Category
+              </label>
+              <select
+                id="wish-category"
+                value={wishCategory}
+                onChange={(e) => pickWishCategory(e.target.value)}
+                className="h-10 px-2 rounded-xl bg-SECONDARY text-NAVY text-[17px]"
+              >
+                <option value="">Pick a category</option>
+                {categories.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+              <div className="flex gap-2">
+                <label htmlFor="wish-item" className="sr-only">
+                  Category item
+                </label>
+                <select
+                  id="wish-item"
+                  value={wishItem}
+                  onChange={(e) => setWishItem(e.target.value)}
+                  disabled={wishCategory === ""}
+                  className="flex-1 min-w-0 h-10 px-2 rounded-xl bg-SECONDARY text-NAVY text-[17px] disabled:opacity-50"
+                >
+                  <option value="">Pick an item</option>
+                  {categoryItems.map((name) => (
+                    <option key={name} value={name}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="submit"
+                  disabled={wishItem === ""}
+                  className="h-10 px-5 rounded-xl bg-SECONDARY text-NAVY text-[17px] font-semibold whitespace-nowrap hover:brightness-95 disabled:opacity-50"
+                >
+                  Add
+                </button>
+              </div>
+            </form>
           </section>
 
           {/* Inventory panel */}
@@ -279,20 +383,8 @@ export default function Center() {
                   Next ›
                 </button>
               </div>
-              <div className="flex items-center gap-3">
-                {/* BUTTON: "Remove Item" (bottom of the inventory panel)
-                    What it does: removes the selected item from this center's inventory
-                    (for example, after it's been given away).
-                    Backend: NOT IN APIDesign.md YET. There is no inventory-removal endpoint.
-                    TODO: agree on an endpoint with the team, then refresh the list and totals. */}
-                <PanelButton label="Remove Item" />
-                {/* BUTTON: "Add Item" (bottom of the inventory panel)
-                    What it does: adds an item to this center's inventory by hand.
-                    Backend: NOT IN APIDesign.md YET. Right now items only enter inventory
-                    when a donor's box is donated (/completeBoxDonation).
-                    TODO: check with the team whether centers should add items directly. */}
-                <PanelButton label="Add Item" />
-              </div>
+              {/* Items only get into inventory when a donor completes a box
+                  donation, so there are no add/remove buttons here. */}
             </div>
           </section>
         </main>
