@@ -1,5 +1,5 @@
 // POST /organization/addCategoryItem
-// Login required (any logged-in user, group is NOT checked for now).
+// Login required: only the organization can do this.
 // Add category Item to the database. The request body is JSON like:
 //   { "category": "Furniture", "name": "Chair", "lowPrice": 15.00, "highPrice": 25.00 }
 // The response is 200 with the same JSON plus a message, or 400 with an error:
@@ -12,15 +12,14 @@
 //   400 { "error": "Category item already exists" }
 
 import { query } from '../../shared/db';
-import { getUsername } from '../../shared/auth';
+import { requireGroup } from '../../shared/auth';
 import { ok, fail } from '../../shared/response';
 
 export const handler = async (event: any) => {
-  // 1. Make sure someone is logged in.
-  //    TEMPORARY: group check turned off. Later: requireGroup(event, 'Organization').
-  const username = getUsername(event);
+  // 1. Make sure the organization is logged in (not a donation center).
+  const username = requireGroup(event, 'Organization');
   if (!username) {
-    return fail('Not logged in', 401);
+    return fail('Only the organization can add category items', 403);
   }
 
   // 2. Read the inputs from the request body.

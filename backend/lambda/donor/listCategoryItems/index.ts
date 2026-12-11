@@ -13,7 +13,8 @@ export const handler = async (event: any) => {
         const items = await query(
             `SELECT item_name, low_price, high_price
              FROM category_items
-             WHERE category_name = $1`,
+             WHERE category_name = $1
+             ORDER BY item_name`,
             [categoryName]
         );
 
