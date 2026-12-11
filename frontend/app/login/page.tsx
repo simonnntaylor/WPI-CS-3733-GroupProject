@@ -1,29 +1,50 @@
 "use client";
+// Log in page for the Organization and Donation Centers (donors don't log in).
+// After logging in, it sends you to your own dashboard:
+//   Organization -> /organization,  Donation Center -> /center
 // tells the bundler that the module and everything imported into it should be
 // sent to and run in the user's browser
 import "../../lib/amplify";
 import "../../lib/auth";
 import { useEffect, type SubmitEvent } from "react";
+import Link from "next/link";
 import {
   signIn,
   confirmSignIn,
   getCurrentUser,
+  fetchAuthSession,
 } from "aws-amplify/auth";
 import { SignInForm } from "../../lib/auth";
 import { useRouter } from "next/navigation";
+import AuthCard, { labelStyle, inputStyle, buttonStyle } from "@/components/AuthCard";
 
 // AWS requires a new passwrod when you first sign in. How I delt with it was
 // found here: https://docs.amplify.aws/react/frontend/auth/multi-step-sign-in/?
 export default function Login() {
   const router = useRouter();
 
+  // Sends the logged-in user to their dashboard. The login token lists the
+  // Cognito groups they're in, which says if they're the Organization or a
+  // Donation Center.
+  async function goToDashboard() {
+    const session = await fetchAuthSession();
+    const groups = (session.tokens?.idToken?.payload["cognito:groups"] as string[] | undefined) ?? [];
+    if (groups.includes("Organization")) {
+      router.push("/organization");
+    } else if (groups.includes("DonationCenter")) {
+      router.push("/center");
+    } else {
+      router.push("/");
+    }
+  }
+
+  // If someone is already logged in, skip this page.
   useEffect(() => {
     async function fetchCurrentUser() {
       try {
         const user = await getCurrentUser();
         if (user) {
-          alert("You are already signed in");
-          router.push("/");
+          goToDashboard();
         }
       } catch {
         // expecting user to be logged out
@@ -31,7 +52,8 @@ export default function Login() {
     }
 
     fetchCurrentUser();
-  }, [router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function handleSubmit(event: SubmitEvent<SignInForm>) {
     event.preventDefault();
@@ -53,10 +75,10 @@ export default function Login() {
           challengeResponse: newPassword,
         });
         if (confirmResult.isSignedIn || confirmResult.nextStep.signInStep === "DONE") {
-          router.push("/");
+          await goToDashboard();
         }
       } else if (result.isSignedIn || result.nextStep.signInStep === "DONE") {
-        router.push("/");
+        await goToDashboard();
       }
     } catch (error) {
       const err = error as Error;
@@ -71,39 +93,25 @@ export default function Login() {
   }
 
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-col bg-zinc-600 items-center justify-center w-full max-w-2xl max-h-120 flex-1 px-20 text-center rounded-xl">
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-          <label
-            htmlFor="username"
-            className="text-zinc-900 dark:text-zinc-100 hover:animate-bounce font-bold"
-          >
-            Username:
-          </label>
-          <input
-            type="text"
-            id="username"
-            name="username"
-            className="text-zinc-900 dark:text-zinc-100 bg-zinc-200 dark:bg-zinc-800 border border-zinc-400 dark:border-zinc-600 rounded px-2 py-1"
-          />
-          <label
-            htmlFor="password"
-            className="text-zinc-900 dark:text-zinc-100 hover:animate-bounce font-bold"
-          >
-            Password:
-          </label>
-          <input
-            type="password"
-            id="password"
-            name="password"
-            className="text-zinc-900 dark:text-zinc-100 bg-zinc-200 dark:bg-zinc-800 border border-zinc-400 dark:border-zinc-600 rounded px-2 py-1"
-          />
-          <input
-            type="submit"
-            className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600 cursor-pointer"
-          />
-        </form>
-      </main>
-    </div>
+    <AuthCard title="Log in">
+      <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+        <label htmlFor="username" className={labelStyle}>
+          Username:
+        </label>
+        <input type="text" id="username" name="username" className={inputStyle} />
+        <label htmlFor="password" className={labelStyle}>
+          Password:
+        </label>
+        <input type="password" id="password" name="password" className={inputStyle} />
+        <input type="submit" value="Log in" className={`${buttonStyle} mt-2`} />
+      </form>
+      {/* New donation centers don't have a login yet */}
+      <p className="text-center">
+        New Donation Center?{" "}
+        <Link href="/register" className="font-semibold underline">
+          Register here
+        </Link>
+      </p>
+    </AuthCard>
   );
 }
