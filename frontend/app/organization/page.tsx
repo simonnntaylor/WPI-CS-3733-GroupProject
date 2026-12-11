@@ -58,17 +58,16 @@ function StatusScreen({ message }: Readonly<{ message: string }>) {
   );
 }
 
-// Small grey-blue button on each donation center card.
-function CenterButton({ label }: Readonly<{ label: string }>) {
-  return (
-    <button
-      type="button"
-      className="h-[42px] w-[191px] rounded-[7px] bg-TERTIARY text-white text-2xl font-semibold whitespace-nowrap hover:brightness-110 transition"
-    >
-      {label}
-    </button>
-  );
-}
+// What GET /organization/listDonationCenters sends back: one page of centers.
+type CenterPage = {
+  centers: Center[];
+  page: number;
+  pageSize: number;
+  total: number; // how many centers there are, across all pages
+};
+
+// How many donation centers to show per page.
+const PAGE_SIZE = 5;
 
 export default function Organization() {
   // The dashboard from the backend (null until it arrives), and an error
@@ -126,12 +125,44 @@ export default function Organization() {
     setItemMessage(null);
   }
 
-  // Fetch the dashboard once when the page first loads. The empty [] at the
-  // end means "run once", not on every re-render.
+  // List DonationCenters: which page we're on (starts at 1), that page's
+  // centers (with their totals), and how many centers there are in total.
+  const [centerPage, setCenterPage] = useState(1);
+  const [centers, setCenters] = useState<Center[]>([]);
+  const [centerTotal, setCenterTotal] = useState(0);
+  const [centersError, setCentersError] = useState("");
+
+  // How many pages there are, e.g. 12 centers at 5 per page = 3 pages.
+  const totalCenterPages = Math.max(1, Math.ceil(centerTotal / PAGE_SIZE));
+
+  // Load one page of donation centers:
+  // GET /organization/listDonationCenters?page=...&pageSize=...
+  function loadCenters(page: number) {
+    setCenterPage(page);
+    setCentersError("");
+    apiGet<CenterPage>("organization/listDonationCenters", {
+      page: String(page),
+      pageSize: String(PAGE_SIZE),
+    })
+      .then((res) => {
+        setCenters(res.centers);
+        setCenterTotal(res.total);
+      })
+      .catch((e: Error) => setCentersError(e.message));
+  }
+
+  // Fetch the dashboard (categories) and page 1 of the donation centers once
+  // when the page first loads. The empty [] at the end means "run once".
   useEffect(() => {
     apiGet<OrgDashboard>("organization/showDashboard")
       .then(setData)
       .catch((e: Error) => setError(e.message));
+    apiGet<CenterPage>("organization/listDonationCenters", { page: "1", pageSize: String(PAGE_SIZE) })
+      .then((res) => {
+        setCenters(res.centers);
+        setCenterTotal(res.total);
+      })
+      .catch((e: Error) => setCentersError(e.message));
   }, []);
 
   // Re-fetch the dashboard after a change, so the lists and counts update.
@@ -297,11 +328,6 @@ export default function Organization() {
                           className={`transition-transform ${isOpen ? "rotate-90" : ""}`}
                         />
                         {category.itemCount} {category.itemCount === 1 ? "Item" : "Items"}
-                      </button>
-                      {/* BUTTON (pencil): edit this category's items.
-                          Backend: category items are their own use case (not built yet). */}
-                      <button type="button" aria-label={`Edit ${category.name}`} className="absolute right-3 top-4">
-                        <Image src="/organization/pencil-25.svg" alt="" width={25} height={25} unoptimized />
                       </button>
                       {/* BUTTON (Remove): Remove Category use case.
                           Not in the Figma frame, added so the use case can be done. */}
@@ -516,54 +542,61 @@ export default function Organization() {
           </section>
         </div>
 
-        {/* Right: donation centers panel */}
+        {/* Right: donation centers panel (List DonationCenters use case) */}
         <section className="flex-1 min-w-0 min-h-0 px-[30px] pt-[21px] pb-[30px] flex flex-col gap-[10px] rounded-[14px] bg-SECONDARY/75">
           <h2 className="text-2xl font-semibold">Donation Centers</h2>
           <ul className="flex-1 min-h-0 flex flex-col gap-[27px] overflow-y-auto">
-            {data.centers.length === 0 && <li className="text-2xl italic">No donation centers yet</li>}
-            {data.centers.map((center) => (
+            {centersError && <li className="text-2xl text-red-700">{centersError}</li>}
+            {!centersError && centers.length === 0 && <li className="text-2xl italic">No donation centers yet</li>}
+            {centers.map((center) => (
               <li
                 key={center.name}
-                className="min-h-[141px] shrink-0 px-[18px] py-3 flex justify-between gap-6 bg-NAVY text-white font-semibold"
+                className="min-h-[110px] shrink-0 px-[18px] py-3 flex justify-between gap-6 bg-NAVY text-white font-semibold"
               >
-                {/* Left side: name, totals, buttons */}
-                <div className="flex flex-col justify-between gap-3 min-w-0">
-                  <div>
-                    <p className="text-2xl truncate">{center.name}</p>
-                    {/* Totals for this center (SUM over its inventory) */}
-                    <p className="text-lg font-normal text-SECONDARY">
-                      {center.totalItems.toLocaleString()} items &middot; {money(center.totalValue)}
-                    </p>
-                  </div>
-                  <div className="flex gap-[131px]">
-                    {/* BUTTON: "Show WishList": show this center's wish list.
-                        Backend: not built yet. */}
-                    <CenterButton label="Show WishList" />
-                    {/* BUTTON: "Show Items": show this center's inventory.
-                        Backend: not built yet. */}
-                    <CenterButton label="Show Items" />
-                  </div>
+                {/* Left side: name and totals */}
+                <div className="min-w-0">
+                  <p className="text-2xl truncate">{center.name}</p>
+                  {/* Totals for this center (SUM over its inventory) */}
+                  <p className="text-lg font-normal text-SECONDARY">
+                    {center.totalItems.toLocaleString()} items &middot; {money(center.totalValue)}
+                  </p>
                 </div>
 
-                {/* Right side: address, coordinates, edit pencil */}
-                <div className="shrink-0 flex flex-col justify-between items-end">
-                  <div className="self-start">
-                    <p className="text-2xl max-w-[340px]">{center.address}</p>
-                    {center.latitude !== null && center.longitude !== null && (
-                      <p className="mt-2 text-base">
-                        @{center.latitude},{center.longitude}
-                      </p>
-                    )}
-                  </div>
-                  {/* BUTTON (pencil): edit this donation center.
-                      Backend: not built yet. */}
-                  <button type="button" aria-label={`Edit ${center.name}`}>
-                    <Image src="/organization/pencil-44.svg" alt="" width={44} height={44} unoptimized />
-                  </button>
+                {/* Right side: address and GPS coordinates */}
+                <div className="shrink-0">
+                  <p className="text-2xl max-w-[340px]">{center.address}</p>
+                  {center.latitude !== null && center.longitude !== null && (
+                    <p className="mt-2 text-base">
+                      @{center.latitude},{center.longitude}
+                    </p>
+                  )}
                 </div>
               </li>
             ))}
           </ul>
+
+          {/* Pagination: Previous / Page x of y / Next */}
+          <div className="flex items-center justify-center gap-6 text-xl font-semibold">
+            <button
+              type="button"
+              disabled={centerPage <= 1}
+              onClick={() => loadCenters(centerPage - 1)}
+              className="h-[42px] px-5 rounded-[7px] bg-TERTIARY text-white hover:brightness-110 disabled:opacity-40"
+            >
+              ‹ Previous
+            </button>
+            <span>
+              Page {centerPage} of {totalCenterPages}
+            </span>
+            <button
+              type="button"
+              disabled={centerPage >= totalCenterPages}
+              onClick={() => loadCenters(centerPage + 1)}
+              className="h-[42px] px-5 rounded-[7px] bg-TERTIARY text-white hover:brightness-110 disabled:opacity-40"
+            >
+              Next ›
+            </button>
+          </div>
         </section>
       </div>
     </div>
