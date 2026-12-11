@@ -35,11 +35,10 @@ export const handler = async (event: any) => {
     [centerName]
   );
 
-  // TODO 4. Look up the center's wish list.
-  //   - Table: wish_list. Column: category_name (whole categories, no items).
-  //   - WHERE center_name = $1, ORDER BY category_name.
+  // 4. Look up the center's wish list: one row per category item it wants,
+  //    e.g. { category_name: 'CS3733Swag', item_name: 'X7' }.
   const wishListRows = await query(
-    'SELECT category_name FROM wish_list WHERE center_name = $1 ORDER BY category_name',
+    'SELECT category_name, item_name FROM wish_list_items WHERE center_name = $1 ORDER BY category_name, item_name',
     [centerName]
   );
 
@@ -66,7 +65,8 @@ export const handler = async (event: any) => {
     address: centerInfo.street_address,
     latitude: centerInfo.latitude == null ? null : Number(centerInfo.latitude),
     longitude: centerInfo.longitude == null ? null : Number(centerInfo.longitude),
-    wishList: wishListRows.map((row) => row.category_name),
+    // e.g. [ { category: 'CS3733Swag', name: 'X7' } ]
+    wishList: wishListRows.map((row) => ({ category: row.category_name, name: row.item_name })),
     inventory: inventoryRows.map((row) => ({
       id: row.id,
       category: row.category_name,

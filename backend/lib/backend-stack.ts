@@ -104,6 +104,9 @@ export class BackendStack extends cdk.Stack {
     this.addEndpoint('GET',  'donationCenter/showDashboard', 'lambda/donationCenter/showDashboard/index.ts');
     this.addEndpoint('GET',  'donationCenter/listInventory', 'lambda/donationCenter/listInventory/index.ts');
 
+    this.addEndpoint('POST', 'donationCenter/addWishlistItem', 'lambda/donationCenter/addWishlistItem/index.ts');
+    this.addEndpoint('POST', 'donationCenter/removeWishlistItem', 'lambda/donationCenter/removeWishlistItem/index.ts');
+
     // Remove DonationCenter also deletes the center's login from Cognito, so
     // this Lambda needs the user pool ID and permission to delete users.
     const removeCenterFn = this.addEndpoint('POST', 'donationCenter/remove', 'lambda/donationCenter/remove/index.ts');

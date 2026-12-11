@@ -150,3 +150,23 @@ CREATE TABLE IF NOT EXISTS box_items (
 -- Fast lookup of one box's items.
 CREATE INDEX ASYNC IF NOT EXISTS box_items_by_box
   ON box_items (box_id);
+
+
+-- Wish list, one row per CATEGORY ITEM a center wants (e.g. DC3733 wants
+-- CS3733Swag / X7). This replaces the old wish_list table above, which only
+-- stored whole categories. The old table is no longer used by any Lambda.
+-- Deleting a center or a category item also deletes its wish list rows (CASCADE).
+CREATE TABLE IF NOT EXISTS wish_list_items (
+  center_name    text NOT NULL REFERENCES donation_centers (name) ON DELETE CASCADE,
+  category_name  text NOT NULL,   -- must match category_items, see FOREIGN KEY below
+  item_name      text NOT NULL,   -- must match category_items, see FOREIGN KEY below
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  updated_at     timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (center_name, category_name, item_name),
+  FOREIGN KEY (category_name, item_name)
+    REFERENCES category_items (category_name, item_name) ON DELETE CASCADE
+);
+
+-- Fast lookup of every center wanting one item (Search DonationCenters).
+CREATE INDEX ASYNC IF NOT EXISTS wish_list_items_by_item
+  ON wish_list_items (category_name, item_name);

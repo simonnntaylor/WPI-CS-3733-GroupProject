@@ -1,7 +1,11 @@
 "use client";
 // Donor dashboard (Figma: Domizon file, frame "Donor DashBoard").
-// No login needed. A donor types a wish list category (e.g. "Toys") and sees
-// every donation center that has that category on its wish list.
+// No login needed. Use cases on this page:
+//   - List DonationCenters: the list shows every center, a page at a time.
+//   - Search DonationCenters by WishList: pick a category, then a wish list
+//     item (e.g. CS3733Swag / X7), and the list only shows centers wanting it.
+//   - Map DonationCenters: the map on the left.
+//   - Prepare Box, Add Item, Remove Item, Complete Box Donation: the box at the bottom.
 // (The tab title / metadata lives in ./layout.tsx, since Next.js doesn't allow
 // metadata in "use client" files.)
 import { useEffect, useState } from "react";
@@ -19,12 +23,12 @@ const DonorMap = dynamic(() => import("./DonorMap"), {
   ),
 });
 
-// What GET /donor/searchDonationCenterByWishListCategory sends back. Must match
-// the ok({...}) in backend/lambda/donor/searchDonationCenterByWishListCategory/index.ts.
+// One donation center, as sent back by BOTH donor/listDonationCenters and
+// donor/searchDonationCenterByWishListCategory (they use the same names).
 // latitude/longitude come back as strings (Postgres numeric) or null.
 type Center = {
-  center_name: string;
-  street_address: string;
+  name: string;
+  address: string;
   latitude: string | number | null;
   longitude: string | number | null;
 };
@@ -52,8 +56,9 @@ type BoxItem = {
 // How many centers to show per page. 3 fits the list box in the design.
 const PAGE_SIZE = 3;
 
-// What the dropdown shows when no category is picked.
-const NO_CATEGORY_LABEL = "Please select a Wish List Item";
+// What the wish list dropdowns show when nothing is picked.
+const NO_CATEGORY_LABEL = "Wish List Category";
+const NO_ITEM_LABEL = "Please select a Wish List Item";
 
 // Font size (px) that makes `text` fit on one line in the dropdown.
 // The box is 227px wide; minus padding and the arrow leaves about 175px.
@@ -74,15 +79,18 @@ function mapLink(center: Center) {
   const where =
     center.latitude != null && center.longitude != null
       ? `${center.latitude},${center.longitude}`
-      : center.street_address;
+      : center.address;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(where)}`;
 }
 
 export default function Donate() {
-  // Every category, for the "Wish List Item" dropdown.
+  // Every category, for the wish list category dropdown.
   const [categories, setCategories] = useState<string[]>([]);
-  // The category picked in the dropdown ("" = all centers).
+  // The wish list filter: the category picked, the items in that category
+  // (for the second dropdown), and the item picked ("" = no filter, show all).
   const [category, setCategory] = useState("");
+  const [filterItems, setFilterItems] = useState<string[]>([]);
+  const [wishItem, setWishItem] = useState("");
   // Which page of results we're on (starts at 1).
   const [page, setPage] = useState(1);
   // The current page of centers, and how many match across all pages.
@@ -110,17 +118,25 @@ export default function Donate() {
   //Track whether a donation is currently being completed
   const [completingDonation, setCompletingDonation] = useState(false);
 
-  // Ask the backend for one page of centers, then show it:
-  // GET /donor/searchDonationCenterByWishListCategory?category=...&page=...&pageSize=...
-  function fetchCenters(forCategory: string, forPage: number) {
-    return apiGet<SearchResult>(
-      "donor/searchDonationCenterByWishListCategory",
-      {
-        category: forCategory,
+  // Ask the backend for one page of centers, then show it.
+  //   No wish list item picked:  GET /donor/listDonationCenters?page=...
+  //   An item picked:            GET /donor/searchDonationCenterByWishListCategory?category=...&item=...&page=...
+  function fetchCenters(forCategory: string, forItem: string, forPage: number) {
+    let request;
+    if (forItem === "") {
+      request = apiGet<SearchResult>("donor/listDonationCenters", {
         page: String(forPage),
         pageSize: String(PAGE_SIZE),
-      },
-    )
+      });
+    } else {
+      request = apiGet<SearchResult>("donor/searchDonationCenterByWishListCategory", {
+        category: forCategory,
+        item: forItem,
+        page: String(forPage),
+        pageSize: String(PAGE_SIZE),
+      });
+    }
+    return request
       .then((res) => {
         setCenters(res.donationCenters);
         setTotal(res.total);
@@ -133,13 +149,30 @@ export default function Donate() {
       .finally(() => setLoading(false));
   }
 
-  // Used by the dropdown and the Previous / Next buttons.
-  function loadCenters(newCategory: string, newPage: number) {
-    setCategory(newCategory);
+  // Used by the wish list item dropdown and the Previous / Next buttons.
+  function loadCenters(newItem: string, newPage: number) {
+    setWishItem(newItem);
     setPage(newPage);
     setLoading(true);
     setError("");
-    fetchCenters(newCategory, newPage);
+    fetchCenters(category, newItem, newPage);
+  }
+
+  // Wish list category dropdown changed: load that category's items into the
+  // second dropdown, and go back to showing all centers until an item is picked.
+  async function pickFilterCategory(newCategory: string) {
+    setCategory(newCategory);
+    setFilterItems([]);
+    loadCenters("", 1);
+    if (newCategory === "") return;
+    try {
+      const res = await apiGet<{ items: CategoryItem[] }>("donor/listCategoryItems", {
+        categoryName: newCategory,
+      });
+      setFilterItems(res.items.map((item) => item.item_name));
+    } catch (err) {
+      setError((err as Error).message);
+    }
   }
 
   // When the page first opens: fill the dropdown and show page 1 of all
@@ -149,7 +182,7 @@ export default function Donate() {
     apiGet<{ categories: string[] }>("donor/listCategories")
       .then((res) => setCategories(res.categories))
       .catch((e: Error) => setError(e.message));
-    fetchCenters("", 1);
+    fetchCenters("", "", 1);
 
     apiGet<{ donationCenters: CenterMap[] }>("donor/donationCenterMap")
       .then((res) => {
@@ -163,7 +196,7 @@ export default function Donate() {
     try{
       const response = await apiPost<{ boxID: string }>(
       "donor/prepareBox",
-      { donationCenterName: center.center_name }
+      { donationCenterName: center.name }
       );
 
       setBoxID(response.boxID);
@@ -267,8 +300,8 @@ export default function Donate() {
 
       //Add the donation center information
       doc.text("Donazion Donation Receipt", 10, 10);
-      doc.text(`Donation Center: ${chosen.center_name}`, 10, 20);
-      doc.text(`Address: ${chosen.street_address}`, 10, 30);
+      doc.text(`Donation Center: ${chosen.name}`, 10, 20);
+      doc.text(`Address: ${chosen.address}`, 10, 30);
 
       //Initialize the total and vertical position
       let total = 0;
@@ -424,15 +457,15 @@ export default function Donate() {
                 Zip Code
               </button>
 
-              {/* Wish List Item: pick a category to filter the list. Picking
-                  one goes back to page 1 of the filtered results. */}
+              {/* Wish list filter, step 1: pick a category. This fills the
+                  item dropdown below. */}
               <label htmlFor="wish-list-category" className="sr-only">
                 Wish list category
               </label>
               <select
                 id="wish-list-category"
                 value={category}
-                onChange={(e) => loadCenters(e.target.value, 1)}
+                onChange={(e) => pickFilterCategory(e.target.value)}
                 // Grey text when nothing is picked, so it's obvious there's no filter.
                 className={`h-[55px] w-[227px] rounded-[15px] bg-[#c4c4c4] px-4 text-center cursor-pointer ${
                   category ? "text-black" : "text-[#7a7a7a]"
@@ -451,6 +484,31 @@ export default function Donate() {
               </select>
             </div>
 
+            {/* Wish list filter, step 2: pick an item. Picking one searches for
+                centers that want it (page 1). Picking the blank option shows
+                every center again. */}
+            <label htmlFor="wish-list-item" className="sr-only">
+              Wish list item
+            </label>
+            <select
+              id="wish-list-item"
+              value={wishItem}
+              onChange={(e) => loadCenters(e.target.value, 1)}
+              disabled={category === ""}
+              className={`mt-[13px] h-[55px] w-[365px] rounded-[15px] bg-[#c4c4c4] px-4 text-center text-xl cursor-pointer disabled:cursor-not-allowed ${
+                wishItem ? "text-black" : "text-[#7a7a7a]"
+              }`}
+            >
+              <option value="" className="text-[#7a7a7a]">
+                {NO_ITEM_LABEL}
+              </option>
+              {filterItems.map((name) => (
+                <option key={name} value={name} className="text-black">
+                  {name}
+                </option>
+              ))}
+            </select>
+
             {/* Live map of all donation centers */}
             <DonorMap centers={centerMap} />
           </section>
@@ -458,8 +516,8 @@ export default function Donate() {
           {/* Right column: list of matching centers */}
           <section className="w-[687px] flex flex-col">
             <h2 className="text-4xl">
-              {category
-                ? `Donation Centers wanting ${category}`
+              {wishItem
+                ? `Donation Centers wanting ${wishItem}`
                 : "All Donation Centers"}
             </h2>
 
@@ -473,23 +531,23 @@ export default function Donate() {
               )}
               {!loading && !error && centers.length === 0 && (
                 <li className="text-2xl text-[#7a7a7a]">
-                  {category
-                    ? `No donation centers want ${category} right now.`
+                  {wishItem
+                    ? `No donation centers want ${wishItem} right now.`
                     : "No donation centers yet."}
                 </li>
               )}
               {!loading &&
                 centers.map((center) => (
                   <li
-                    key={center.center_name}
+                    key={center.name}
                     className="h-[111px] shrink-0 rounded-[15px] border-2 border-black bg-[#d9d9d9] pl-[15px] pr-[15px] flex items-center gap-[18px]"
                   >
                     <div className="flex-1 min-w-0">
                       <p className="text-[32px] truncate">
-                        {center.center_name}
+                        {center.name}
                       </p>
                       <p className="text-2xl text-[#7a7a7a] truncate">
-                        {center.street_address}
+                        {center.address}
                       </p>
                     </div>
                     <a
@@ -518,7 +576,7 @@ export default function Donate() {
               <button
                 type="button"
                 disabled={loading || page <= 1}
-                onClick={() => loadCenters(category, page - 1)}
+                onClick={() => loadCenters(wishItem, page - 1)}
                 className="h-[40px] px-5 rounded-[15px] bg-[#c4c4c4] hover:brightness-95 disabled:opacity-40"
               >
                 ‹ Previous
@@ -529,7 +587,7 @@ export default function Donate() {
               <button
                 type="button"
                 disabled={loading || page >= totalPages}
-                onClick={() => loadCenters(category, page + 1)}
+                onClick={() => loadCenters(wishItem, page + 1)}
                 className="h-[40px] px-5 rounded-[15px] bg-[#c4c4c4] hover:brightness-95 disabled:opacity-40"
               >
                 Next ›
@@ -547,9 +605,9 @@ export default function Donate() {
                 {/* Display the selected donation center */}
                 <p className="text-[32px]">
                   Donating to{" "}
-                  <span className="font-semibold">{chosen.center_name}</span>
+                  <span className="font-semibold">{chosen.name}</span>
                   <span className="block text-2xl text-[#7a7a7a]">
-                    {chosen.street_address}
+                    {chosen.address}
                   </span>
                 </p>
 
