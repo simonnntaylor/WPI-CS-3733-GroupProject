@@ -1,4 +1,8 @@
 "use client";
+// The map on the donor page (Map DonationCenters use case).
+// Uses Leaflet (https://leafletjs.com), a free open-source map library, with
+// map pictures from OpenStreetMap. It shows a pin for every donation center
+// and moves to the zip code the donor enters.
 
 import { useEffect, useMemo } from "react";
 import L from "leaflet";
@@ -20,8 +24,23 @@ type ValidCenter = {
 };
 
 // Default center (Worcester, MA) used before centers load or if none have coordinates.
-const DEFAULT_CENTER: [number, number] = [18.302693, -64.824335];
-const DEFAULT_ZOOM = 21;
+const DEFAULT_CENTER: [number, number] = [42.2746, -71.8063];
+const DEFAULT_ZOOM = 11;
+
+// Map DonationCenters use case: when the donor enters a zip code, the donor
+// page passes that zip code's location here as `focus`, and this moves the
+// map so it's centered on it.
+function CenterOnZip({ focus }: { focus: [number, number] | null }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (focus) {
+      map.setView(focus, 12); // 12 = about one town across
+    }
+  }, [focus, map]);
+
+  return null;
+}
 
 function FitBounds({ centers }: { centers: ValidCenter[] }) {
   const map = useMap();
@@ -41,7 +60,15 @@ function FitBounds({ centers }: { centers: ValidCenter[] }) {
   return null;
 }
 
-export default function DonorMap({ centers }: { centers: CenterMap[] }) {
+// Shows a marker for every donation center that has a GPS location.
+// `focus` is the zip code location to center on (null = no zip entered yet).
+export default function DonorMap({
+  centers,
+  focus,
+}: {
+  centers: CenterMap[];
+  focus: [number, number] | null;
+}) {
   const validCenters = useMemo<ValidCenter[]>(() => {
     return centers.flatMap((center) => {
       if (center.latitude == null || center.longitude == null) return [];
@@ -65,6 +92,7 @@ export default function DonorMap({ centers }: { centers: CenterMap[] }) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
         />
         <FitBounds centers={validCenters} />
+        <CenterOnZip focus={focus} />
         {validCenters.map((center) => (
           <Marker
             key={`${center.name}-${center.lat}-${center.lng}`}

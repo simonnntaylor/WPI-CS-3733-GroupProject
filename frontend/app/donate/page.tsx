@@ -112,6 +112,34 @@ export default function Donate() {
   const [categoryItems, setCategoryItems] = useState<CategoryItem[]>([]);
   const [boxItems, setBoxItems] = useState<BoxItem[]>([]);
 
+  // Map DonationCenters: the zip code typed in, where it is on the map
+  // (null until one is found), and an error if it can't be found.
+  const [zip, setZip] = useState("");
+  const [zipLocation, setZipLocation] = useState<[number, number] | null>(null);
+  const [zipError, setZipError] = useState("");
+
+  // Go pressed: look up the zip code's location with the free Zippopotam
+  // API (no account needed, https://zippopotam.us), then the map moves there.
+  async function showZipOnMap(e: React.SyntheticEvent) {
+    e.preventDefault(); // stop the form from reloading the page
+    setZipError("");
+    try {
+      const response = await fetch(`https://api.zippopotam.us/us/${zip.trim()}`);
+      // Unknown zip codes come back as 404 (not found).
+      if (!response.ok) {
+        setZipError(`Couldn't find zip code ${zip}`);
+        return;
+      }
+      const data = await response.json();
+      // The answer lists the places in that zip code, each with a latitude
+      // and longitude (as text). Use the first one.
+      const place = data.places[0];
+      setZipLocation([Number(place.latitude), Number(place.longitude)]);
+    } catch {
+      setZipError("Couldn't look up that zip code. Try again.");
+    }
+  }
+
   // How many pages there are, e.g. 7 centers at 3 per page = 3 pages.
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -447,15 +475,28 @@ export default function Donate() {
             <h2 className="text-4xl">Find A Donation Center</h2>
 
             <div className="mt-[22px] flex gap-[20px]">
-              {/* BUTTON (Zip Code): search by zip code. In the Figma design,
-                  but there is no backend for it yet. */}
-              <button
-                type="button"
-                disabled
-                className="h-[55px] w-[118px] rounded-[15px] bg-[#c4c4c4] text-xl"
-              >
-                Zip Code
-              </button>
+              {/* Map DonationCenters: type a zip code and press Go (or Enter)
+                  to center the map on it. */}
+              <form onSubmit={showZipOnMap} className="h-[55px] w-[118px] flex gap-1">
+                <label htmlFor="zip-code" className="sr-only">
+                  Zip code
+                </label>
+                <input
+                  id="zip-code"
+                  value={zip}
+                  onChange={(e) => setZip(e.target.value)}
+                  placeholder="Zip"
+                  inputMode="numeric"
+                  maxLength={5}
+                  className="w-[74px] rounded-[15px] bg-[#c4c4c4] px-2 text-center text-lg placeholder:text-[#7a7a7a]"
+                />
+                <button
+                  type="submit"
+                  className="w-[40px] rounded-[15px] bg-[#c4c4c4] text-lg hover:brightness-95"
+                >
+                  Go
+                </button>
+              </form>
 
               {/* Wish list filter, step 1: pick a category. This fills the
                   item dropdown below. */}
@@ -509,8 +550,11 @@ export default function Donate() {
               ))}
             </select>
 
-            {/* Live map of all donation centers */}
-            <DonorMap centers={centerMap} />
+            {/* e.g. "Couldn't find zip code 00000" */}
+            {zipError && <p className="mt-2 text-lg text-red-600">{zipError}</p>}
+
+            {/* Live map of all donation centers, centered on the zip code if one was entered */}
+            <DonorMap centers={centerMap} focus={zipLocation} />
           </section>
 
           {/* Right column: list of matching centers */}
