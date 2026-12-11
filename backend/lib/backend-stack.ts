@@ -125,7 +125,16 @@ export class BackendStack extends cdk.Stack {
     this.addEndpoint('POST', 'organization/editCategoryItem', 'lambda/organization/editCategoryItem/index.ts');
     this.addEndpoint('POST', 'organization/uploadCategoryItems', 'lambda/organization/uploadCategoryItems/index.ts');
     this.addEndpoint('POST', 'organization/removeCategoryItem', 'lambda/organization/removeCategoryItem/index.ts');
-    this.addEndpoint('POST', 'donationCenter/register','lambda/donationCenter/register/index.ts');
+    // Register DonationCenter also adds the new center to the "DonationCenter"
+    // Cognito group, so this Lambda needs the user pool ID and permission to do that.
+    const registerCenterFn = this.addEndpoint('POST', 'donationCenter/register','lambda/donationCenter/register/index.ts');
+    registerCenterFn.addEnvironment('USER_POOL_ID', userPool.userPoolId);
+    registerCenterFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['cognito-idp:AdminAddUserToGroup'],
+        resources: [userPool.userPoolArn],
+      }),
+    );
     this.addEndpoint('GET',  'donor/listDonationCenters', 'lambda/donor/listDonationCenters/index.ts');
     this.addEndpoint('GET',  'donor/searchDonationCenterByWishListCategory', 'lambda/donor/searchDonationCenterByWishListCategory/index.ts');
     this.addEndpoint('GET',  'donor/listCategories', 'lambda/donor/listCategories/index.ts');

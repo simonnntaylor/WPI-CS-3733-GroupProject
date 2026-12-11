@@ -7,7 +7,7 @@
 //      DonationCenter group), then goes to its dashboard.
 import { useState, type SubmitEvent } from "react";
 import { useRouter } from "next/navigation";
-import { signUp, confirmSignUp, signIn } from "aws-amplify/auth";
+import { signUp, confirmSignUp, signIn, fetchAuthSession } from "aws-amplify/auth";
 import { apiPost } from "@/lib/api";
 import "@/lib/amplify";
 import Link from "next/link";
@@ -68,7 +68,17 @@ export default function App() {
       });
 
       await signIn({ username, password });
-      await apiPost("donationCenter/register", { address });
+
+      // Register DonationCenter: saves the center (and its GPS location,
+      // looked up from the address) and puts it in the DonationCenter group.
+      const res = await apiPost<{ warning?: string }>("donationCenter/register", { address });
+
+      // The login token was made BEFORE the center joined the group, so get
+      // a fresh one. Otherwise the dashboard would say "not a donation center".
+      await fetchAuthSession({ forceRefresh: true });
+
+      // e.g. the address couldn't be found on the map
+      if (res.warning) alert(res.warning);
       router.push("/center");
     } catch (err) {
       setError((err as Error).message || "Registration failed.");
