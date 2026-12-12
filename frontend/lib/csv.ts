@@ -4,7 +4,9 @@
 // Each line of the file is one category item:   name, low price, high price
 // e.g.   X1,5,10
 //        X2,$3.50,$8
-// A header line like "name,low,high" is skipped.
+// A header line like "name,low,high" is skipped, so the template users
+// download (public/category-items-template.csv, which is just the headings
+// "Item Name,Low Price ($),High Price ($)") can be filled in and uploaded.
 
 // One item from the file, in the shape the uploadCategoryItems lambda wants.
 export type CsvCategoryItem = {

@@ -522,27 +522,39 @@ export default function Organization() {
                               </button>
                             </form>
                           ) : (
-                            <div className="flex gap-2">
-                              <button
-                                type="button"
-                                onClick={() => openAddItem(category.name)}
-                                className="h-[36px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110"
+                            <div className="flex flex-col gap-1">
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openAddItem(category.name)}
+                                  className="h-[36px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110"
+                                >
+                                  + Add Category Item
+                                </button>
+                                {/* Upload Category Items use case. The real file
+                                    picker is hidden, and this label acts as its
+                                    button (clicking a label clicks its input). */}
+                                <label className="h-[36px] px-3 flex items-center rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110 cursor-pointer">
+                                  <input
+                                    type="file"
+                                    accept=".csv,text/csv"
+                                    disabled={busy}
+                                    onChange={(e) => handleUploadCsv(e, category.name)}
+                                    className="hidden"
+                                  />
+                                  Upload CSV
+                                </label>
+                              </div>
+                              {/* The template is public/category-items-template.csv:
+                                  just the column headings, in the order lib/csv.ts
+                                  reads them. Fill in one item per row, then upload. */}
+                              <a
+                                href="/category-items-template.csv"
+                                download
+                                className="text-sm text-SECONDARY underline hover:text-white w-fit"
                               >
-                                + Add Category Item
-                              </button>
-                              {/* Upload Category Items use case. The real file
-                                  picker is hidden, and this label acts as its
-                                  button (clicking a label clicks its input). */}
-                              <label className="h-[36px] px-3 flex items-center rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110 cursor-pointer">
-                                <input
-                                  type="file"
-                                  accept=".csv,text/csv"
-                                  disabled={busy}
-                                  onChange={(e) => handleUploadCsv(e, category.name)}
-                                  className="hidden"
-                                />
-                                Upload CSV
-                              </label>
+                                Download CSV template
+                              </a>
                             </div>
                           )}
                           {itemMessage?.category === category.name && (
