@@ -715,7 +715,9 @@ export default function Donate() {
                   onChange={(e) => setQuantity(Number(e.target.value))}
                 />
 
-                {/* Add the item to the box */}
+                {/* Add the item to the box. A big navy button so donors see
+                    they have to click it. It's faded out (disabled) until an
+                    item, price and quantity are filled in. */}
                 <button
                   type="button"
                   onClick={addItemToBox}
@@ -728,8 +730,9 @@ export default function Donate() {
                     !Number.isInteger(quantity) ||
                     quantity < 1
                   }
+                  className="ml-2 h-[45px] px-6 rounded-[12px] bg-NAVY text-white text-xl font-semibold shadow-md cursor-pointer hover:brightness-150 disabled:opacity-40 disabled:cursor-not-allowed"
                 >
-                  {addingItem ? "Adding..." : "Add Item"}
+                  {addingItem ? "Adding..." : "+ Add Item to Box"}
                 </button>
 
                 {/* Display the items added to the box */}
