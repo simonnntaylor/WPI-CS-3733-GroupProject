@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { apiGet, apiPost } from "@/lib/api";
+import { parseCategoryItemsCsv, type CsvCategoryItem } from "@/lib/csv";
 
 // What GET /organization/showDashboard sends back. Must match the ok({...})
 // in backend/lambda/organization/showDashboard/index.ts.
@@ -216,50 +217,25 @@ export default function Organization() {
 
   // Upload Category Items: read a CSV file and add every item in it to the
   // category with POST /organization/uploadCategoryItems { category, items }
-  // Each line of the file is one item:   name, low price, high price
-  // e.g.   X1,5,10
-  //        X2,$3.50,$8
-  // A header line like "name,low,high" is skipped.
+  // The file reading rules (one "name, low price, high price" per line) are
+  // in lib/csv.ts.
   async function handleUploadCsv(e: React.ChangeEvent<HTMLInputElement>, category: string) {
     const file = e.target.files?.[0];
     // Clear the picker so picking the same file again still works.
     e.target.value = "";
     if (!file) return;
 
-    // 1. Read the whole file as text and split it into lines (skip blank ones).
-    const text = await file.text();
-    const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
-
-    // 2. Turn each line into { name, lowPrice, highPrice }.
-    const items = [];
-    for (let i = 0; i < lines.length; i++) {
-      // Split on commas, then remove spaces, quotes and $ signs from each part.
-      const parts = lines[i].split(",").map((part) => part.trim().replace(/["$]/g, ""));
-      if (parts.length < 3) {
-        setItemMessage({ category, ok: false, text: `Line ${i + 1} should be: name, low price, high price` });
-        return;
-      }
-      // Use the last 3 columns, so an extra column in front (like the
-      // category) doesn't break anything.
-      const name = parts[parts.length - 3];
-      const lowText = parts[parts.length - 2];
-      const highText = parts[parts.length - 1];
-      const lowPrice = Number(lowText);
-      const highPrice = Number(highText);
-      // A blank price would turn into 0, so count it as "not a number" too.
-      if (lowText === "" || highText === "" || isNaN(lowPrice) || isNaN(highPrice)) {
-        if (i === 0) continue; // first line is a header, like "name,low,high"
-        setItemMessage({ category, ok: false, text: `Line ${i + 1} has a price that isn't a number` });
-        return;
-      }
-      items.push({ name, lowPrice, highPrice });
-    }
-    if (items.length === 0) {
-      setItemMessage({ category, ok: false, text: "No items found in the file" });
+    // 1. Read the file and turn its lines into items. If the file has a
+    //    mistake, show the message and stop.
+    let items: CsvCategoryItem[];
+    try {
+      items = parseCategoryItemsCsv(await file.text());
+    } catch (err) {
+      setItemMessage({ category, ok: false, text: (err as Error).message });
       return;
     }
 
-    // 3. Send them all at once. The backend checks the names and prices.
+    // 2. Send them all at once. The backend checks the names and prices.
     setBusy(true);
     try {
       await apiPost<{ message: string }>("organization/uploadCategoryItems", { category, items });
@@ -558,7 +534,6 @@ export default function Organization() {
                                   picker is hidden, and this label acts as its
                                   button (clicking a label clicks its input). */}
                               <label className="h-[36px] px-3 flex items-center rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110 cursor-pointer">
-                                Upload CSV
                                 <input
                                   type="file"
                                   accept=".csv,text/csv"
@@ -566,6 +541,7 @@ export default function Organization() {
                                   onChange={(e) => handleUploadCsv(e, category.name)}
                                   className="hidden"
                                 />
+                                Upload CSV
                               </label>
                             </div>
                           )}
