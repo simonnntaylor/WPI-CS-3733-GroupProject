@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { apiGet, apiPost } from "@/lib/api";
 import { parseCategoryItemsCsv, type CsvCategoryItem } from "@/lib/csv";
+import ManageCenter from "./ManageCenter";
 
 // What GET /organization/showDashboard sends back. Must match the ok({...})
 // in backend/lambda/organization/showDashboard/index.ts.
@@ -133,6 +134,9 @@ export default function Organization() {
   const [centerTotal, setCenterTotal] = useState(0);
   const [centersError, setCentersError] = useState("");
 
+  // The center whose "Manage" pop-up is open (null = none). See ManageCenter.tsx.
+  const [managing, setManaging] = useState<string | null>(null);
+
   // How many pages there are, e.g. 12 centers at 5 per page = 3 pages.
   const totalCenterPages = Math.max(1, Math.ceil(centerTotal / PAGE_SIZE));
 
@@ -146,6 +150,12 @@ export default function Organization() {
       pageSize: String(PAGE_SIZE),
     })
       .then((res) => {
+        // If this page is now empty (e.g. its last center was removed), go
+        // back one page instead of showing an empty list.
+        if (res.centers.length === 0 && page > 1) {
+          loadCenters(page - 1);
+          return;
+        }
         setCenters(res.centers);
         setCenterTotal(res.total);
       })
@@ -303,7 +313,7 @@ export default function Organization() {
       const res = await apiPost<{ message: string }>("organization/removeCategory", { name });
       setCategoryMessage({ ok: true, text: res.message });
     } catch (err) {
-      // e.g. "Category is in use by inventory or boxes and cannot be removed"
+      // e.g. "Category is still in a donation center's inventory. Remove those items first."
       setCategoryMessage({ ok: false, text: (err as Error).message });
     } finally {
       await reload(); // refresh either way, in case the list changed
@@ -615,13 +625,22 @@ export default function Organization() {
                 key={center.name}
                 className="min-h-[110px] shrink-0 px-[18px] py-3 flex justify-between gap-6 bg-NAVY text-white font-semibold"
               >
-                {/* Left side: name and totals */}
+                {/* Left side: name, totals and the Manage button */}
                 <div className="min-w-0">
                   <p className="text-2xl truncate">{center.name}</p>
                   {/* Totals for this center (SUM over its inventory) */}
                   <p className="text-lg font-normal text-SECONDARY">
                     {center.totalItems.toLocaleString()} items &middot; {money(center.totalValue)}
                   </p>
+                  {/* BUTTON: opens the pop-up to add/remove this center's
+                      items or remove the center (ManageCenter.tsx) */}
+                  <button
+                    type="button"
+                    onClick={() => setManaging(center.name)}
+                    className="mt-2 h-[32px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110 cursor-pointer"
+                  >
+                    Manage
+                  </button>
                 </div>
 
                 {/* Right side: address and GPS coordinates */}
@@ -661,6 +680,20 @@ export default function Organization() {
           </div>
         </section>
       </div>
+
+      {/* Manage pop-up for one center. After a change, reload the dashboard
+          and this page of centers so the totals are right. */}
+      {managing && (
+        <ManageCenter
+          center={managing}
+          categories={data.categories}
+          onClose={() => setManaging(null)}
+          onChanged={() => {
+            reload();
+            loadCenters(centerPage);
+          }}
+        />
+      )}
     </div>
   );
 }
