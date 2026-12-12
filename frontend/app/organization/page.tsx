@@ -214,6 +214,65 @@ export default function Organization() {
     }
   }
 
+  // Upload Category Items: read a CSV file and add every item in it to the
+  // category with POST /organization/uploadCategoryItems { category, items }
+  // Each line of the file is one item:   name, low price, high price
+  // e.g.   X1,5,10
+  //        X2,$3.50,$8
+  // A header line like "name,low,high" is skipped.
+  async function handleUploadCsv(e: React.ChangeEvent<HTMLInputElement>, category: string) {
+    const file = e.target.files?.[0];
+    // Clear the picker so picking the same file again still works.
+    e.target.value = "";
+    if (!file) return;
+
+    // 1. Read the whole file as text and split it into lines (skip blank ones).
+    const text = await file.text();
+    const lines = text.split(/\r?\n/).filter((line) => line.trim() !== "");
+
+    // 2. Turn each line into { name, lowPrice, highPrice }.
+    const items = [];
+    for (let i = 0; i < lines.length; i++) {
+      // Split on commas, then remove spaces, quotes and $ signs from each part.
+      const parts = lines[i].split(",").map((part) => part.trim().replace(/["$]/g, ""));
+      if (parts.length < 3) {
+        setItemMessage({ category, ok: false, text: `Line ${i + 1} should be: name, low price, high price` });
+        return;
+      }
+      // Use the last 3 columns, so an extra column in front (like the
+      // category) doesn't break anything.
+      const name = parts[parts.length - 3];
+      const lowText = parts[parts.length - 2];
+      const highText = parts[parts.length - 1];
+      const lowPrice = Number(lowText);
+      const highPrice = Number(highText);
+      // A blank price would turn into 0, so count it as "not a number" too.
+      if (lowText === "" || highText === "" || isNaN(lowPrice) || isNaN(highPrice)) {
+        if (i === 0) continue; // first line is a header, like "name,low,high"
+        setItemMessage({ category, ok: false, text: `Line ${i + 1} has a price that isn't a number` });
+        return;
+      }
+      items.push({ name, lowPrice, highPrice });
+    }
+    if (items.length === 0) {
+      setItemMessage({ category, ok: false, text: "No items found in the file" });
+      return;
+    }
+
+    // 3. Send them all at once. The backend checks the names and prices.
+    setBusy(true);
+    try {
+      await apiPost<{ message: string }>("organization/uploadCategoryItems", { category, items });
+      setItemMessage({ category, ok: true, text: `Uploaded ${items.length} item(s) from ${file.name}` });
+    } catch (err) {
+      // e.g. "Category item already exists: X1" or "Low price cannot exceed high price"
+      setItemMessage({ category, ok: false, text: (err as Error).message });
+    } finally {
+      await reload(); // so the new items and the count show up
+      setBusy(false);
+    }
+  }
+
   // Edit Category Item: POST /organization/editCategoryItem
   //   { category, name, lowPrice, highPrice }
   async function handleEditCategoryItem(e: React.SyntheticEvent) {
@@ -487,13 +546,28 @@ export default function Organization() {
                               </button>
                             </form>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => openAddItem(category.name)}
-                              className="h-[36px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110"
-                            >
-                              + Add Category Item
-                            </button>
+                            <div className="flex gap-2">
+                              <button
+                                type="button"
+                                onClick={() => openAddItem(category.name)}
+                                className="h-[36px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110"
+                              >
+                                + Add Category Item
+                              </button>
+                              {/* Upload Category Items use case. The real file
+                                  picker is hidden, and this label acts as its
+                                  button (clicking a label clicks its input). */}
+                              <label className="h-[36px] px-3 flex items-center rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110 cursor-pointer">
+                                Upload CSV
+                                <input
+                                  type="file"
+                                  accept=".csv,text/csv"
+                                  disabled={busy}
+                                  onChange={(e) => handleUploadCsv(e, category.name)}
+                                  className="hidden"
+                                />
+                              </label>
+                            </div>
                           )}
                           {itemMessage?.category === category.name && (
                             <p
