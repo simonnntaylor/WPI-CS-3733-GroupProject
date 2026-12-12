@@ -126,6 +126,22 @@ export class BackendStack extends cdk.Stack {
     this.addEndpoint('POST', 'organization/editCategoryItem', 'lambda/organization/editCategoryItem/index.ts');
     this.addEndpoint('POST', 'organization/uploadCategoryItems', 'lambda/organization/uploadCategoryItems/index.ts');
     this.addEndpoint('POST', 'organization/removeCategoryItem', 'lambda/organization/removeCategoryItem/index.ts');
+
+    // The organization can see and fix any center's inventory.
+    this.addEndpoint('GET',  'organization/listCenterInventory', 'lambda/organization/listCenterInventory/index.ts');
+    this.addEndpoint('POST', 'organization/addCenterItem', 'lambda/organization/addCenterItem/index.ts');
+    this.addEndpoint('POST', 'organization/removeCenterItem', 'lambda/organization/removeCenterItem/index.ts');
+
+    // The organization can remove any donation center. Like donationCenter/remove,
+    // it deletes the center's login too, so it needs the same Cognito permission.
+    const orgRemoveCenterFn = this.addEndpoint('POST', 'organization/removeDonationCenter', 'lambda/organization/removeDonationCenter/index.ts');
+    orgRemoveCenterFn.addEnvironment('USER_POOL_ID', userPool.userPoolId);
+    orgRemoveCenterFn.addToRolePolicy(
+      new iam.PolicyStatement({
+        actions: ['cognito-idp:AdminDeleteUser'],
+        resources: [userPool.userPoolArn],
+      }),
+    );
     // Register DonationCenter also adds the new center to the "DonationCenter"
     // Cognito group, so this Lambda needs the user pool ID and permission to do that.
     const registerCenterFn = this.addEndpoint('POST', 'donationCenter/register','lambda/donationCenter/register/index.ts');
