@@ -7,6 +7,7 @@
 import { useEffect, useState } from "react";
 import Image from "next/image";
 import { apiGet, apiPost } from "@/lib/api";
+import { parseCategoryItemsCsv, type CsvCategoryItem } from "@/lib/csv";
 
 // What GET /organization/showDashboard sends back. Must match the ok({...})
 // in backend/lambda/organization/showDashboard/index.ts.
@@ -210,6 +211,40 @@ export default function Organization() {
       // e.g. "Low price cannot exceed high price" or "Category item already exists"
       setItemMessage({ category, ok: false, text: (err as Error).message });
     } finally {
+      setBusy(false);
+    }
+  }
+
+  // Upload Category Items: read a CSV file and add every item in it to the
+  // category with POST /organization/uploadCategoryItems { category, items }
+  // The file reading rules (one "name, low price, high price" per line) are
+  // in lib/csv.ts.
+  async function handleUploadCsv(e: React.ChangeEvent<HTMLInputElement>, category: string) {
+    const file = e.target.files?.[0];
+    // Clear the picker so picking the same file again still works.
+    e.target.value = "";
+    if (!file) return;
+
+    // 1. Read the file and turn its lines into items. If the file has a
+    //    mistake, show the message and stop.
+    let items: CsvCategoryItem[];
+    try {
+      items = parseCategoryItemsCsv(await file.text());
+    } catch (err) {
+      setItemMessage({ category, ok: false, text: (err as Error).message });
+      return;
+    }
+
+    // 2. Send them all at once. The backend checks the names and prices.
+    setBusy(true);
+    try {
+      await apiPost<{ message: string }>("organization/uploadCategoryItems", { category, items });
+      setItemMessage({ category, ok: true, text: `Uploaded ${items.length} item(s) from ${file.name}` });
+    } catch (err) {
+      // e.g. "Category item already exists: X1" or "Low price cannot exceed high price"
+      setItemMessage({ category, ok: false, text: (err as Error).message });
+    } finally {
+      await reload(); // so the new items and the count show up
       setBusy(false);
     }
   }
@@ -487,13 +522,40 @@ export default function Organization() {
                               </button>
                             </form>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => openAddItem(category.name)}
-                              className="h-[36px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110"
-                            >
-                              + Add Category Item
-                            </button>
+                            <div className="flex flex-col gap-1">
+                              <div className="flex gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => openAddItem(category.name)}
+                                  className="h-[36px] px-3 rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110"
+                                >
+                                  + Add Category Item
+                                </button>
+                                {/* Upload Category Items use case. The real file
+                                    picker is hidden, and this label acts as its
+                                    button (clicking a label clicks its input). */}
+                                <label className="h-[36px] px-3 flex items-center rounded-[7px] bg-TERTIARY text-white text-base font-semibold hover:brightness-110 cursor-pointer">
+                                  <input
+                                    type="file"
+                                    accept=".csv,text/csv"
+                                    disabled={busy}
+                                    onChange={(e) => handleUploadCsv(e, category.name)}
+                                    className="hidden"
+                                  />
+                                  Upload CSV
+                                </label>
+                              </div>
+                              {/* The template is public/category-items-template.csv:
+                                  just the column headings, in the order lib/csv.ts
+                                  reads them. Fill in one item per row, then upload. */}
+                              <a
+                                href="/category-items-template.csv"
+                                download
+                                className="text-sm text-SECONDARY underline hover:text-white w-fit"
+                              >
+                                Download CSV template
+                              </a>
+                            </div>
                           )}
                           {itemMessage?.category === category.name && (
                             <p
